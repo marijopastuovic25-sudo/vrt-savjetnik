@@ -18,6 +18,10 @@ import ResultsView from './components/ResultsView.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import { DEMO_SCENES, generateDemoPlan } from './data/demoEngine.js';
 import { createThumbnail } from './utils/media.js';
+import {
+  analyzeSpaceWithGemini,
+  visualizeSpaceWithGemini,
+} from './utils/geminiClient.js';
 
 const KEY_STORAGE = 'vrt_savjetnik_gemini_key';
 const HISTORY_STORAGE = 'vrt_savjetnik_history_v1';
@@ -159,50 +163,30 @@ export default function App() {
       return;
     }
 
-    // Live analysis using ONLY the visitor's own Gemini API key
+    // Live analysis directly from the browser using ONLY the visitor's own Gemini API key
     try {
       setLoadingStage('Analiziram vaš prostor...');
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Gemini-Api-Key': apiKey.trim(),
-        },
-        body: JSON.stringify({
-          images: uploadedImages.map(({ mimeType, data }) => ({ mimeType, data })),
-          sourceType,
-          spaceHint,
-          climate,
-          voiceNote,
-        }),
+      const plan = await analyzeSpaceWithGemini({
+        apiKey: apiKey.trim(),
+        images: uploadedImages.map(({ mimeType, data }) => ({ mimeType, data })),
+        sourceType,
+        spaceHint,
+        climate,
+        voiceNote,
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Nije uspjela analiza. Provjerite ključ ili prebacite na Demo način.');
-        setLoadingStage('');
-        return;
-      }
-
-      const plan = data.plan;
       const firstImage = uploadedImages[0];
       let afterUrl = null;
       let imageNotice = '';
 
       setLoadingStage('Pripremam vizualizaciju prostora...');
-      const visRes = await fetch('/api/visualize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Gemini-Api-Key': apiKey.trim(),
-        },
-        body: JSON.stringify({
-          image: { mimeType: firstImage.mimeType, data: firstImage.data },
-          prompt: plan.imageEditPrompt,
-          designSummary: plan.designSummary,
-        }),
+      const visData = await visualizeSpaceWithGemini({
+        apiKey: apiKey.trim(),
+        image: { mimeType: firstImage.mimeType, data: firstImage.data },
+        prompt: plan.imageEditPrompt,
+        designSummary: plan.designSummary,
       });
-      const visData = await visRes.json().catch(() => ({}));
+
       if (visData.imageDataUrl) {
         afterUrl = visData.imageDataUrl;
       } else {
@@ -225,8 +209,11 @@ export default function App() {
       setResult(entry);
       await persistHistory(entry);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setErrorMsg('Greška u vezi s poslužiteljem. Pokušajte ponovno ili privremeno maknite ključ za Demo način.');
+    } catch (err) {
+      setErrorMsg(
+        err?.message ||
+          'Greška u vezi s AI servisom. Provjerite ključ i internetsku vezu ili privremeno maknite ključ za Demo način.'
+      );
     } finally {
       setLoadingStage('');
     }
@@ -236,22 +223,15 @@ export default function App() {
     if (!result?.sourceImage || !apiKey.trim()) return;
     setGeneratingImage(true);
     try {
-      const visRes = await fetch('/api/visualize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Gemini-Api-Key': apiKey.trim(),
+      const visData = await visualizeSpaceWithGemini({
+        apiKey: apiKey.trim(),
+        image: {
+          mimeType: result.sourceImage.mimeType,
+          data: result.sourceImage.data,
         },
-        body: JSON.stringify({
-          image: {
-            mimeType: result.sourceImage.mimeType,
-            data: result.sourceImage.data,
-          },
-          prompt: result.plan.imageEditPrompt,
-          designSummary: result.plan.designSummary,
-        }),
+        prompt: result.plan.imageEditPrompt,
+        designSummary: result.plan.designSummary,
       });
-      const visData = await visRes.json().catch(() => ({}));
       if (visData.imageDataUrl) {
         setResult((prev) => ({
           ...prev,

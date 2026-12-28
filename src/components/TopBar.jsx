@@ -5,7 +5,6 @@ import {
   Github,
   KeyRound,
   History,
-  Sprout,
   Sparkles,
 } from 'lucide-react';
 
@@ -25,9 +24,11 @@ export default function TopBar({
       <div className="max-w-lg mx-auto px-4 pt-2 pb-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-forest flex items-center justify-center shrink-0 shadow-sm">
-              <Sprout className="w-5 h-5 text-cream" />
-            </div>
+            <img
+              src="./icon-192.png"
+              alt="Vrt Savjetnik"
+              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-cream"
+            />
             <div className="min-w-0">
               <h1 className="font-display text-lg font-semibold text-forest leading-tight truncate">
                 Vrt Savjetnik
