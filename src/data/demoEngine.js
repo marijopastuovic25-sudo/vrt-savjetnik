@@ -75,8 +75,6 @@ const YARD_BEFORE_SVG = svgToDataUrl(`
     <rect x="435" y="440" width="112" height="24" rx="5"/>
     <rect x="365" y="492" width="128" height="28" rx="6"/>
   </g>
-  <rect x="20" y="18" width="154" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
-  <text x="97" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIMJER DVORIŠTA</text>
 </svg>
 `);
 
@@ -187,8 +185,6 @@ const YARD_AFTER_SVG = svgToDataUrl(`
     <circle cx="546" cy="482" r="6" fill="#9f81d4"/>
     <circle cx="564" cy="484" r="5" fill="#f6c768"/>
   </g>
-  <rect x="20" y="18" width="146" height="32" rx="16" fill="rgba(28,77,50,0.88)"/>
-  <text x="93" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIJEDLOG UREĐENJA</text>
 </svg>
 `);
 
@@ -216,8 +212,6 @@ const INDOOR_BEFORE_SVG = svgToDataUrl(`
   <rect x="580" y="368" width="90" height="10" rx="3" fill="#8b6b4d"/>
   <rect x="595" y="378" width="8" height="48" fill="#6f5843"/>
   <rect x="647" y="378" width="8" height="48" fill="#6f5843"/>
-  <rect x="20" y="18" width="128" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
-  <text x="84" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIMJER SOBE</text>
 </svg>
 `);
 
@@ -268,8 +262,6 @@ const INDOOR_AFTER_SVG = svgToDataUrl(`
     <path d="M625 326c14-26 26-38 36-46-12 10-22 24-36 46z"/>
     <path d="M625 324c-6-30-6-48-2-60 6 14 6 34 2 60z"/>
   </g>
-  <rect x="20" y="18" width="146" height="32" rx="16" fill="rgba(28,77,50,0.88)"/>
-  <text x="93" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIJEDLOG UREĐENJA</text>
 </svg>
 `);
 
