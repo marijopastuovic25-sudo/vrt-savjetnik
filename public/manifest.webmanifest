@@ -1,0 +1,20 @@
+{
+  "name": "Vrt Savjetnik",
+  "short_name": "Vrt",
+  "description": "Snimite dvorište ili sobu i dobijte jednostavne prijedloge biljaka i upute za uređenje.",
+  "lang": "hr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f6f1",
+  "theme_color": "#1c4d32",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
