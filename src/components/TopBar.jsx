@@ -26,12 +26,12 @@ export default function TopBar({
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="./icon-192.png"
-              alt="Zeleni Kutak"
+              alt="Planty"
               className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-white"
             />
             <div className="min-w-0">
               <h1 className="font-display text-lg font-semibold text-forest leading-tight truncate">
-                Zeleni Kutak
+                Planty
               </h1>
               <p className="text-[11px] text-muted leading-none mt-0.5 truncate">
                 Biljke i uređenje prostora

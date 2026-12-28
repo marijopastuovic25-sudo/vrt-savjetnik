@@ -1,4 +1,4 @@
-# Zeleni Kutak
+# Planty
 
 Mobilna web aplikacija (PWA) za jednostavne prijedloge uređenja dvorišta, balkona i unutarnjeg prostora.
 
