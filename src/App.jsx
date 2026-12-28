@@ -18,6 +18,7 @@ import ResultsView from './components/ResultsView.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import { DEMO_SCENES, generateDemoPlan } from './data/demoEngine.js';
 import { createThumbnail } from './utils/media.js';
+import { createFreeAfterPreview } from './utils/visualSketch.js';
 import {
   analyzeSpaceWithGemini,
   visualizeSpaceWithGemini,
@@ -140,10 +141,16 @@ export default function App() {
       });
 
       const beforeUrl = uploadedImages[0]?.dataUrl || demoScene.beforeUrl;
-      const afterUrl = activeDemoScene ? demoScene.afterUrl : null;
+      let afterUrl = activeDemoScene ? demoScene.afterUrl : null;
+      if (!activeDemoScene && uploadedImages[0]?.dataUrl) {
+        setLoadingStage('Crtam skicu uređenja na vašoj slici...');
+        afterUrl = await createFreeAfterPreview(beforeUrl, plan);
+      }
       const imageNotice = activeDemoScene
         ? 'Ovo je ilustrirani demo prikaz prije i poslije. Povucite liniju na slici ili dodirnite brojeve zona.'
-        : 'U besplatnom Demo načinu prikazujemo interaktivne oznake zona izravno na vašoj fotografiji. Ako želite AI crtanje biljaka na vašoj slici, unesite svoj besplatni ključ u gornjoj traci.';
+        : afterUrl
+          ? 'Besplatni način: povucite liniju na slici za usporedbu Prije/Poslije ili dodirnite brojeve zona. Za fotorealistični AI prikaz možete u gornjoj traci unijeti vlastiti besplatni ključ.'
+          : 'U besplatnom Demo načinu prikazujemo interaktivne oznake zona izravno na vašoj fotografiji. Za fotorealistični AI prikaz možete u gornjoj traci unijeti vlastiti besplatni ključ.';
 
       const entry = {
         id: `${Date.now()}`,

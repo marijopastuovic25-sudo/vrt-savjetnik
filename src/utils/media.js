@@ -2,43 +2,156 @@ function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.78) {
-  const objectUrl = URL.createObjectURL(fileOrBlob);
+function readAsDataUrl(fileOrBlob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Nije moguće pročitati odabranu sliku.'));
+    reader.readAsDataURL(fileOrBlob);
+  });
+}
+
+function isCanvasMostlyBlack(ctx, width, height) {
   try {
+    const sampleSize = 16;
+    const probe = document.createElement('canvas');
+    probe.width = sampleSize;
+    probe.height = sampleSize;
+    const pctx = probe.getContext('2d');
+    pctx.drawImage(ctx.canvas, 0, 0, width, height, 0, 0, sampleSize, sampleSize);
+    const data = pctx.getImageData(0, 0, sampleSize, sampleSize).data;
+    let nonBlackPixels = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] + data[i + 1] + data[i + 2] >= 12) {
+        nonBlackPixels += 1;
+      }
+    }
+    return nonBlackPixels === 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.8) {
+  let width = 0;
+  let height = 0;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+
+  // Prefer createImageBitmap (fast, lower memory, handles EXIF orientation on mobile)
+  let decodedWithBitmap = false;
+  if (typeof createImageBitmap === 'function') {
+    let bitmap = null;
+    try {
+      bitmap = await createImageBitmap(fileOrBlob);
+      const bw = bitmap.width || 0;
+      const bh = bitmap.height || 0;
+      if (bw > 0 && bh > 0) {
+        const scale = Math.min(1, maxDim / Math.max(bw, bh));
+        width = Math.max(1, Math.round(bw * scale));
+        height = Math.max(1, Math.round(bh * scale));
+        canvas.width = width;
+        canvas.height = height;
+        ctx.fillStyle = '#f7f6f1';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        decodedWithBitmap = true;
+      }
+    } catch {
+      decodedWithBitmap = false;
+    } finally {
+      if (bitmap && typeof bitmap.close === 'function') {
+        bitmap.close();
+      }
+    }
+  }
+
+  // Fallback to FileReader.readAsDataURL -> Image -> canvas (avoids blob URL quirks in WebViews)
+  if (!decodedWithBitmap) {
+    const srcDataUrl = await readAsDataUrl(fileOrBlob);
     const img = await new Promise((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Nije moguće učitati sliku.'));
-      el.src = objectUrl;
+      el.onerror = () => reject(new Error('Nije moguće učitati sliku. Pokušajte s drugom fotografijom.'));
+      el.src = srcDataUrl;
     });
 
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (iw <= 0 || ih <= 0) {
+      throw new Error('Slika je prazna ili oštećena. Pokušajte ponovno.');
+    }
 
-    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, maxDim / Math.max(iw, ih));
+    width = Math.max(1, Math.round(iw * scale));
+    height = Math.max(1, Math.round(ih * scale));
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#f7f6f1';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
-
-    const mimeType = 'image/jpeg';
-    const dataUrl = canvas.toDataURL(mimeType, quality);
-    const base64 = dataUrl.split(',')[1] || '';
-
-    return {
-      id: makeId(),
-      dataUrl,
-      base64,
-      mimeType,
-      width,
-      height,
-    };
-  } finally {
-    URL.revokeObjectURL(objectUrl);
   }
+
+  const mimeType = 'image/jpeg';
+  const dataUrl = canvas.toDataURL(mimeType, quality);
+  const base64 = dataUrl.split(',')[1] || '';
+
+  if (width <= 0 || height <= 0 || base64.length <= 100) {
+    throw new Error('Nije moguće obraditi fotografiju. Pokušajte ponovno.');
+  }
+
+  return {
+    id: makeId(),
+    dataUrl,
+    base64,
+    mimeType,
+    width,
+    height,
+  };
+}
+
+export function captureVideoFrame(videoEl, maxDim = 1024, quality = 0.82) {
+  if (
+    !videoEl ||
+    videoEl.readyState < 2 ||
+    !videoEl.videoWidth ||
+    !videoEl.videoHeight
+  ) {
+    throw new Error('Kamera se još učitava — pričekajte trenutak ili koristite gumb "Slikaj mobitelom".');
+  }
+
+  const vw = videoEl.videoWidth;
+  const vh = videoEl.videoHeight;
+  const scale = Math.min(1, maxDim / Math.max(vw, vh));
+  const width = Math.max(1, Math.round(vw * scale));
+  const height = Math.max(1, Math.round(vh * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(videoEl, 0, 0, width, height);
+
+  if (isCanvasMostlyBlack(ctx, width, height)) {
+    throw new Error('Kamera u pregledniku vratila je crnu sliku. Pritisnite gumb "Slikaj mobitelom" — taj način radi pouzdano na svakom mobitelu.');
+  }
+
+  const mimeType = 'image/jpeg';
+  const dataUrl = canvas.toDataURL(mimeType, quality);
+  const base64 = dataUrl.split(',')[1] || '';
+
+  if (base64.length <= 100) {
+    throw new Error('Nije moguće spremiti kadar kamere. Pokušajte gumb "Slikaj mobitelom".');
+  }
+
+  return {
+    id: makeId(),
+    dataUrl,
+    base64,
+    mimeType,
+    width,
+    height,
+  };
 }
 
 export async function extractVideoFrames(videoFileOrBlob, count = 3) {
