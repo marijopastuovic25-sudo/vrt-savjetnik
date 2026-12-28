@@ -1,13 +1,13 @@
 {
-  "name": "Vrt Savjetnik",
-  "short_name": "Vrt",
+  "name": "Zeleni Kutak",
+  "short_name": "Zeleni Kutak",
   "description": "Snimite dvorište ili sobu i dobijte jednostavne prijedloge biljaka i upute za uređenje.",
   "lang": "hr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f7f6f1",
+  "background_color": "#eef5ee",
   "theme_color": "#1c4d32",
   "icons": [
     {

@@ -268,7 +268,7 @@ export default function App() {
 
   const handleNativeShare = async (customText) => {
     const shareData = {
-      title: 'Vrt Savjetnik',
+      title: 'Zeleni Kutak',
       text:
         customText ||
         'Pogledaj besplatnu mobilnu aplikaciju za uređenje dvorišta i unutarnjeg prostora:',
@@ -315,7 +315,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-cream">
+    <div className="min-h-[100dvh] flex flex-col bg-botanical">
       <TopBar
         onOpenShare={() => setModalType('share')}
         onOpenInstall={handleTriggerInstall}
@@ -442,7 +442,7 @@ export default function App() {
               {modalType === 'install' && (
                 <>
                   <p className="text-xs text-muted leading-relaxed">
-                    Dodajte <strong className="text-forest">Vrt Savjetnik</strong> na početni ekran mobitela kako bi se otvarao kao prava aplikacija.
+                    Dodajte <strong className="text-forest">Zeleni Kutak</strong> na početni ekran mobitela kako bi se otvarao kao prava aplikacija.
                   </p>
                   <div className="rounded-2xl bg-white border border-sage-mid p-3 space-y-2 text-xs">
                     <div className="font-bold text-forest flex items-center gap-1.5">

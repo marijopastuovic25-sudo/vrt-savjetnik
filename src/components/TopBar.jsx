@@ -20,21 +20,21 @@ export default function TopBar({
   canInstallPrompt,
 }) {
   return (
-    <header className="sticky top-0 z-30 bg-cream/95 backdrop-blur-md border-b border-sage-mid/80 safe-top">
+    <header className="sticky top-0 z-30 bg-[#eef5ee]/92 backdrop-blur-md border-b border-sage-mid/80 safe-top">
       <div className="max-w-lg mx-auto px-4 pt-2 pb-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="./icon-192.png"
-              alt="Vrt Savjetnik"
-              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-cream"
+              alt="Zeleni Kutak"
+              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-white"
             />
             <div className="min-w-0">
               <h1 className="font-display text-lg font-semibold text-forest leading-tight truncate">
-                Vrt Savjetnik
+                Zeleni Kutak
               </h1>
               <p className="text-[11px] text-muted leading-none mt-0.5 truncate">
-                Uređenje dvorišta i doma
+                Biljke i uređenje prostora
               </p>
             </div>
           </div>

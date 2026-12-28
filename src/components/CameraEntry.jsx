@@ -7,7 +7,6 @@ import {
   Mic,
   MicOff,
   Sparkles,
-  Square,
   RefreshCw,
   SunMedium,
   Home,
@@ -22,11 +21,7 @@ import {
   QUICK_GOAL_CHIPS,
   DEMO_SCENES,
 } from '../data/demoEngine.js';
-import {
-  compressImageFile,
-  captureVideoFrame,
-  extractVideoFrames,
-} from '../utils/media.js';
+import { compressImageFile, extractVideoFrames } from '../utils/media.js';
 
 export default function CameraEntry({
   mediaMode,
@@ -49,57 +44,14 @@ export default function CameraEntry({
   setErrorMsg,
   hasApiKey,
 }) {
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const recorderRef = useRef(null);
-  const recordTimerRef = useRef(null);
-  const watchdogRef = useRef(null);
   const recognitionRef = useRef(null);
 
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraError, setCameraError] = useState('');
   const [loadingMedia, setLoadingMedia] = useState('');
-  const [isRecordingVideo, setIsRecordingVideo] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-
   const [isListening, setIsListening] = useState(false);
   const [speechHint, setSpeechHint] = useState('');
 
-  const clearWatchdog = () => {
-    if (watchdogRef.current) {
-      clearTimeout(watchdogRef.current);
-      watchdogRef.current = null;
-    }
-  };
-
-  const stopCamera = () => {
-    clearWatchdog();
-    if (recordTimerRef.current) {
-      clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      try {
-        recorderRef.current.stop();
-      } catch {}
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraActive(false);
-    setCameraReady(false);
-    setIsRecordingVideo(false);
-    setRecordSeconds(0);
-  };
-
   useEffect(() => {
     return () => {
-      stopCamera();
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -107,82 +59,6 @@ export default function CameraEntry({
       }
     };
   }, []);
-
-  const markVideoReady = () => {
-    const v = videoRef.current;
-    if (v && v.videoWidth > 0 && v.videoHeight > 0) {
-      clearWatchdog();
-      setCameraReady(true);
-      setCameraError('');
-    }
-  };
-
-  const startLiveCamera = async () => {
-    setCameraError('');
-    setErrorMsg('');
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        'Kamera u aplikaciji nije podržana u ovom pregledniku — pritisnite gumb "Slikaj mobitelom".'
-      );
-      return;
-    }
-    try {
-      stopCamera();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      setCameraReady(false);
-
-      // Keep video element mounted so attaching srcObject & play() happens inside the click flow
-      const video = videoRef.current;
-      if (video) {
-        video.muted = true;
-        video.playsInline = true;
-        video.setAttribute('playsinline', '');
-        video.setAttribute('muted', '');
-        video.srcObject = stream;
-        try {
-          await video.play();
-          markVideoReady();
-        } catch {}
-      }
-
-      // 3.5s watchdog if mobile WebView leaves camera black / unready
-      watchdogRef.current = setTimeout(() => {
-        const v = videoRef.current;
-        if (!v || !v.videoWidth || v.readyState < 2) {
-          setCameraError(
-            'Kamera u pregledniku se ne učitava ili je crna. Zatvorite je i pritisnite gumb "Slikaj mobitelom" — taj način radi pouzdano na svakom mobitelu.'
-          );
-        }
-      }, 3500);
-    } catch {
-      setCameraError(
-        'Nije odobren pristup kameri u pregledniku. Pritisnite gumb "Slikaj mobitelom" ili dodajte sliku iz galerije.'
-      );
-    }
-  };
-
-  const snapLivePhoto = () => {
-    if (photos.length >= 3) return;
-    setCameraError('');
-    setErrorMsg('');
-    try {
-      const captured = captureVideoFrame(videoRef.current, 1024, 0.82);
-      setActiveDemoScene(null);
-      setVideoData(null);
-      setPhotos((prev) => [...prev, captured].slice(0, 3));
-      stopCamera();
-    } catch (err) {
-      setCameraError(
-        err?.message ||
-          'Nije moguće okinuti sliku iz kamere u pregledniku. Upotrijebite gumb "Slikaj mobitelom".'
-      );
-    }
-  };
 
   const processVideoBlob = async (blob) => {
     setLoadingMedia('Izdvajam ključne kadrove iz videa...');
@@ -192,7 +68,6 @@ export default function CameraEntry({
       setActiveDemoScene(null);
       setPhotos([]);
       setVideoData(extracted);
-      stopCamera();
     } catch (err) {
       setErrorMsg(
         err?.message ||
@@ -203,67 +78,12 @@ export default function CameraEntry({
     }
   };
 
-  const toggleLiveVideoRecording = () => {
-    if (!streamRef.current) return;
-    if (isRecordingVideo) {
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        recorderRef.current.stop();
-      }
-      return;
-    }
-
-    if (typeof MediaRecorder === 'undefined') {
-      setCameraError(
-        'Snimanje videa u pregledniku nije podržano. Upotrijebite gumb "Snimi mobitelom".'
-      );
-      return;
-    }
-
-    try {
-      const chunks = [];
-      const recorder = new MediaRecorder(streamRef.current);
-      recorderRef.current = recorder;
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-      recorder.onstop = () => {
-        if (recordTimerRef.current) {
-          clearInterval(recordTimerRef.current);
-          recordTimerRef.current = null;
-        }
-        setIsRecordingVideo(false);
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/mp4' });
-        if (blob.size > 0) {
-          processVideoBlob(blob);
-        }
-      };
-
-      setRecordSeconds(0);
-      setIsRecordingVideo(true);
-      recorder.start();
-      recordTimerRef.current = setInterval(() => {
-        setRecordSeconds((s) => {
-          const next = s + 1;
-          if (next >= 10 && recorder.state !== 'inactive') {
-            recorder.stop();
-          }
-          return next;
-        });
-      }, 1000);
-    } catch {
-      setCameraError(
-        'Nije moguće pokrenuti snimanje. Pokušajte gumb "Snimi mobitelom".'
-      );
-    }
-  };
-
   const handlePhotoFiles = async (e) => {
     const input = e.target;
     const files = Array.from(input.files || []);
     if (!files.length) return;
 
     setErrorMsg('');
-    setCameraError('');
     const remaining = Math.max(0, 3 - photos.length);
     if (remaining === 0) {
       setErrorMsg('Možete dodati najviše 3 fotografije.');
@@ -279,7 +99,6 @@ export default function CameraEntry({
       setActiveDemoScene(null);
       setVideoData(null);
       setPhotos((prev) => [...prev, ...loaded].slice(0, 3));
-      stopCamera();
     } catch (err) {
       setErrorMsg(
         err?.message || 'Nije moguće učitati odabranu fotografiju. Pokušajte ponovno.'
@@ -302,9 +121,7 @@ export default function CameraEntry({
   };
 
   const handleSelectDemo = (sceneKey) => {
-    stopCamera();
     setErrorMsg('');
-    setCameraError('');
     setPhotos([]);
     setVideoData(null);
     setActiveDemoScene(sceneKey);
@@ -380,7 +197,7 @@ export default function CameraEntry({
   return (
     <div className="space-y-4">
       {/* Camera-first hero card */}
-      <section className="bg-white rounded-3xl border border-sage-mid shadow-soft overflow-hidden">
+      <section className="bg-white/95 rounded-3xl border border-sage-mid shadow-soft overflow-hidden">
         <div className="p-4 pb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-xl font-semibold text-forest leading-tight">
@@ -393,10 +210,7 @@ export default function CameraEntry({
           <div className="inline-flex rounded-full bg-sage p-1 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setMediaMode('photo');
-                stopCamera();
-              }}
+              onClick={() => setMediaMode('photo')}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold transition ${
                 mediaMode === 'photo'
                   ? 'bg-forest text-cream shadow-sm'
@@ -407,10 +221,7 @@ export default function CameraEntry({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMediaMode('video');
-                stopCamera();
-              }}
+              onClick={() => setMediaMode('video')}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold transition ${
                 mediaMode === 'video'
                   ? 'bg-forest text-cream shadow-sm'
@@ -422,95 +233,15 @@ export default function CameraEntry({
           </div>
         </div>
 
-        {/* Viewfinder / main camera area */}
+        {/* Main camera hero area */}
         <div className="px-4 pb-4">
           <div className="relative rounded-2xl overflow-hidden bg-forest-dark aspect-[4/3] flex flex-col items-center justify-center border border-sage-mid/60">
-            {/* Always-mounted <video> avoids black-frame race conditions on mobile WebViews */}
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              onLoadedData={markVideoReady}
-              onCanPlay={markVideoReady}
-              onPlaying={markVideoReady}
-              className={`w-full h-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
-            />
-
-            {cameraActive && (
-              <>
-                {!cameraReady && (
-                  <div className="absolute inset-0 bg-forest-dark/90 flex flex-col items-center justify-center text-cream gap-2 px-6 text-center">
-                    <Loader2 className="w-7 h-7 animate-spin text-sage-mid" />
-                    <p className="text-sm font-medium">Pokrećem kameru...</p>
-                  </div>
-                )}
-
-                <div className="absolute top-3 right-3 flex items-center gap-2 z-10">
-                  {isRecordingVideo && (
-                    <span className="inline-flex items-center gap-1.5 bg-terracotta text-white text-xs font-bold px-2.5 py-1 rounded-full">
-                      <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                      {recordSeconds}s / 10s
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={stopCamera}
-                    className="w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm"
-                    aria-label="Zatvori kameru"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-4 z-10">
-                  {mediaMode === 'photo' ? (
-                    <button
-                      type="button"
-                      onClick={snapLivePhoto}
-                      disabled={!cameraReady || photoLimitReached}
-                      className="w-16 h-16 rounded-full bg-white border-4 border-forest/30 shadow-lg flex items-center justify-center active:scale-90 transition disabled:opacity-40"
-                      aria-label="Slikaj fotografiju"
-                    >
-                      <span className="w-11 h-11 rounded-full bg-forest flex items-center justify-center text-white text-xs font-bold">
-                        {photos.length}/3
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={toggleLiveVideoRecording}
-                      disabled={!cameraReady && !isRecordingVideo}
-                      className={`w-16 h-16 rounded-full border-4 border-white/90 shadow-lg flex items-center justify-center active:scale-90 transition disabled:opacity-40 ${
-                        isRecordingVideo
-                          ? 'bg-terracotta recording-pulse'
-                          : 'bg-red-600'
-                      }`}
-                      aria-label={
-                        isRecordingVideo
-                          ? 'Zaustavi snimanje'
-                          : 'Snimi kratki video'
-                      }
-                    >
-                      {isRecordingVideo ? (
-                        <Square className="w-6 h-6 text-white fill-white" />
-                      ) : (
-                        <span className="w-6 h-6 rounded-full bg-white" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            {!cameraActive && loadingMedia && (
-              <div className="text-cream flex flex-col items-center gap-2 px-6 text-center">
+            {loadingMedia ? (
+              <div className="text-white flex flex-col items-center gap-2 px-6 text-center">
                 <Loader2 className="w-8 h-8 animate-spin text-sage-mid" />
                 <p className="text-sm font-medium">{loadingMedia}</p>
               </div>
-            )}
-
-            {!cameraActive && !loadingMedia && activeDemoScene && (
+            ) : activeDemoScene ? (
               <div className="relative w-full h-full">
                 <img
                   src={DEMO_SCENES[activeDemoScene].beforeUrl}
@@ -525,15 +256,13 @@ export default function CameraEntry({
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="absolute bottom-3 inset-x-3 bg-ink/75 text-cream rounded-xl px-3 py-2 text-xs backdrop-blur-sm">
+                <div className="absolute bottom-3 inset-x-3 bg-ink/75 text-white rounded-xl px-3 py-2 text-xs backdrop-blur-sm">
                   Odabrana je demo scena (
                   {DEMO_SCENES[activeDemoScene].label.toLowerCase()}). Slobodno
                   odaberite klimu i kliknite prijedlog.
                 </div>
               </div>
-            )}
-
-            {!cameraActive && !loadingMedia && !activeDemoScene && videoData && (
+            ) : videoData ? (
               <div className="relative w-full h-full">
                 <video
                   src={videoData.videoUrl}
@@ -549,157 +278,142 @@ export default function CameraEntry({
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="absolute top-3 left-3 bg-forest/90 text-cream text-[11px] font-semibold px-2.5 py-1 rounded-full">
+                <div className="absolute top-3 left-3 bg-forest/90 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">
                   Izdvojena {videoData.frames.length} kadra ({videoData.duration}s)
                 </div>
               </div>
-            )}
-
-            {!cameraActive &&
-              !loadingMedia &&
-              !activeDemoScene &&
-              !videoData &&
-              photos.length > 0 && (
-                <div className="relative w-full h-full">
-                  <img
-                    src={photos[photos.length - 1].dataUrl}
-                    alt="Snimljeni prostor"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 bg-forest/92 text-cream text-xs font-semibold px-3 py-1.5 rounded-full shadow-sm">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-sage-mid" />
-                    <span>Slika {photos.length}/3 spremna</span>
-                  </div>
-                  {photos.length < 3 && (
-                    <label className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 bg-white text-forest text-xs font-semibold px-3 py-2 rounded-full shadow-md active:scale-95 transition cursor-pointer">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Dodaj još ({3 - photos.length})</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={handlePhotoFiles}
-                      />
-                    </label>
-                  )}
+            ) : photos.length > 0 ? (
+              <div className="relative w-full h-full">
+                <img
+                  src={photos[photos.length - 1].dataUrl}
+                  alt="Snimljeni prostor"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 bg-forest/92 text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow-sm">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-sage-mid" />
+                  <span>Slika {photos.length}/3 spremna</span>
                 </div>
-              )}
-
-            {!cameraActive &&
-              !loadingMedia &&
-              !activeDemoScene &&
-              !videoData &&
-              photos.length === 0 && (
-                <div className="w-full h-full flex flex-col items-center justify-center text-center px-5 bg-gradient-to-br from-forest to-[#245e3e] text-cream">
-                  <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center mb-2.5">
-                    {mediaMode === 'photo' ? (
-                      <Camera className="w-7 h-7 text-sage" />
-                    ) : (
-                      <Video className="w-7 h-7 text-sage" />
-                    )}
-                  </div>
-                  <p className="font-display text-lg font-medium leading-snug">
-                    {mediaMode === 'photo'
-                      ? 'Slikajte dvorište ili sobu'
-                      : 'Snimite kratki video (do 10 s)'}
-                  </p>
-                  <p className="text-xs text-sage-mid mt-1 max-w-[260px]">
-                    {mediaMode === 'photo'
-                      ? 'Pokažite ogradu, kuću, stazu ili kut sobe iz jednog do tri kuta.'
-                      : 'Polako pomaknite mobitel po prostoru kako bi se vidjeli svi dijelovi.'}
-                  </p>
-
+              </div>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-center px-5 bg-gradient-to-br from-forest to-[#266341] text-white">
+                <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center mb-2.5">
                   {mediaMode === 'photo' ? (
-                    <label className="mt-3.5 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-5 py-2.5 shadow-md hover:bg-sage active:scale-95 transition cursor-pointer">
-                      <Camera className="w-4 h-4" />
-                      <span>Slikaj mobitelom</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={handlePhotoFiles}
-                      />
-                    </label>
+                    <Camera className="w-7 h-7 text-sage" />
                   ) : (
-                    <label className="mt-3.5 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-5 py-2.5 shadow-md hover:bg-sage active:scale-95 transition cursor-pointer">
-                      <Video className="w-4 h-4" />
-                      <span>Snimi mobitelom</span>
-                      <input
-                        type="file"
-                        accept="video/*"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={handleVideoFile}
-                      />
-                    </label>
+                    <Video className="w-7 h-7 text-sage" />
                   )}
-
-                  <button
-                    type="button"
-                    onClick={startLiveCamera}
-                    className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-sage hover:text-white underline underline-offset-2"
-                  >
-                    <span>Ili otvori kameru u aplikaciji</span>
-                  </button>
                 </div>
-              )}
+                <p className="font-display text-lg font-medium leading-snug">
+                  {mediaMode === 'photo'
+                    ? 'Slikajte dvorište ili sobu'
+                    : 'Snimite kratki video (do 10 s)'}
+                </p>
+                <p className="text-xs text-sage-mid mt-1 max-w-[260px]">
+                  {mediaMode === 'photo'
+                    ? 'Pokažite ogradu, kuću, stazu ili kut sobe iz jednog do tri kuta.'
+                    : 'Polako pomaknite mobitel po prostoru kako bi se vidjeli svi dijelovi.'}
+                </p>
+
+                {mediaMode === 'photo' ? (
+                  <label className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer">
+                    <Camera className="w-4 h-4" />
+                    <span>Slikaj prostor</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={handlePhotoFiles}
+                    />
+                  </label>
+                ) : (
+                  <label className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer">
+                    <Video className="w-4 h-4" />
+                    <span>Snimi kratki video</span>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={handleVideoFile}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
           </div>
 
-          {cameraError && (
-            <div className="mt-2 text-xs text-terracotta-dark bg-terracotta-soft rounded-xl px-3 py-2 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="leading-relaxed">{cameraError}</span>
-            </div>
-          )}
-
-          {/* Native <label> + sr-only <input> buttons for maximum mobile reliability */}
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          {/* Clean secondary action row — no duplicate camera buttons */}
+          <div className="mt-3">
             {mediaMode === 'photo' ? (
-              <>
-                <label
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 transition ${
-                    photoLimitReached
-                      ? 'opacity-50 pointer-events-none'
-                      : 'hover:bg-sage-mid/80 active:scale-95 cursor-pointer'
-                  }`}
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>Slikaj mobitelom</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    disabled={photoLimitReached}
-                    className="sr-only"
-                    onChange={handlePhotoFiles}
-                  />
-                </label>
-                <label
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 transition ${
-                    photoLimitReached
-                      ? 'opacity-50 pointer-events-none'
-                      : 'hover:bg-sage/60 active:scale-95 cursor-pointer'
-                  }`}
-                >
-                  <ImagePlus className="w-4 h-4 text-forest" />
-                  <span>Iz galerije ({photos.length}/3)</span>
+              photos.length === 0 ? (
+                <label className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer">
+                  <ImagePlus className="w-4 h-4" />
+                  <span>Odaberi iz galerije (do 3 slike)</span>
                   <input
                     type="file"
                     accept="image/*"
                     multiple
-                    disabled={photoLimitReached}
                     className="sr-only"
                     onChange={handlePhotoFiles}
                   />
                 </label>
-              </>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <label
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 transition ${
+                      photoLimitReached
+                        ? 'opacity-50 pointer-events-none'
+                        : 'hover:bg-sage-mid/80 active:scale-95 cursor-pointer'
+                    }`}
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>Dodaj još sliku</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={photoLimitReached}
+                      className="sr-only"
+                      onChange={handlePhotoFiles}
+                    />
+                  </label>
+                  <label
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 transition ${
+                      photoLimitReached
+                        ? 'opacity-50 pointer-events-none'
+                        : 'hover:bg-sage/60 active:scale-95 cursor-pointer'
+                    }`}
+                  >
+                    <ImagePlus className="w-4 h-4 text-forest" />
+                    <span>Iz galerije ({photos.length}/3)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={photoLimitReached}
+                      className="sr-only"
+                      onChange={handlePhotoFiles}
+                    />
+                  </label>
+                </div>
+              )
+            ) : !videoData ? (
+              <label className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer">
+                <ImagePlus className="w-4 h-4" />
+                <span>Odaberi video iz galerije</span>
+                <input
+                  type="file"
+                  accept="video/*"
+                  className="sr-only"
+                  onChange={handleVideoFile}
+                />
+              </label>
             ) : (
-              <>
+              <div className="grid grid-cols-2 gap-2">
                 <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 hover:bg-sage-mid/80 active:scale-95 transition cursor-pointer">
                   <Video className="w-4 h-4" />
-                  <span>Snimi mobitelom</span>
+                  <span>Snimi novi video</span>
                   <input
                     type="file"
                     accept="video/*"
@@ -710,7 +424,7 @@ export default function CameraEntry({
                 </label>
                 <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 hover:bg-sage/60 active:scale-95 transition cursor-pointer">
                   <ImagePlus className="w-4 h-4 text-forest" />
-                  <span>Video iz galerije</span>
+                  <span>Iz galerije</span>
                   <input
                     type="file"
                     accept="video/*"
@@ -718,7 +432,7 @@ export default function CameraEntry({
                     onChange={handleVideoFile}
                   />
                 </label>
-              </>
+              </div>
             )}
           </div>
 
@@ -781,7 +495,7 @@ export default function CameraEntry({
               onClick={() => handleSelectDemo('yard')}
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition ${
                 activeDemoScene === 'yard'
-                  ? 'bg-forest text-cream border-forest'
+                  ? 'bg-forest text-white border-forest'
                   : 'bg-cream text-forest border-sage-mid hover:bg-sage'
               }`}
             >
@@ -793,7 +507,7 @@ export default function CameraEntry({
               onClick={() => handleSelectDemo('indoor')}
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition ${
                 activeDemoScene === 'indoor'
-                  ? 'bg-forest text-cream border-forest'
+                  ? 'bg-forest text-white border-forest'
                   : 'bg-cream text-forest border-sage-mid hover:bg-sage'
               }`}
             >
@@ -805,7 +519,7 @@ export default function CameraEntry({
       </section>
 
       {/* Space type & climate context card */}
-      <section className="bg-white rounded-3xl border border-sage-mid shadow-card p-4 space-y-4">
+      <section className="bg-white/95 rounded-3xl border border-sage-mid shadow-card p-4 space-y-4">
         <div>
           <label className="block text-xs font-bold uppercase tracking-wide text-sage-dark mb-2">
             Kakav je prostor?
@@ -818,7 +532,7 @@ export default function CameraEntry({
                 onClick={() => setSpaceHint(opt.id)}
                 className={`px-3 py-2 rounded-full text-xs font-semibold border transition active:scale-95 ${
                   spaceHint === opt.id
-                    ? 'bg-forest text-cream border-forest shadow-sm'
+                    ? 'bg-forest text-white border-forest shadow-sm'
                     : 'bg-cream text-ink border-sage-mid hover:bg-sage/60'
                 }`}
               >
@@ -860,7 +574,7 @@ export default function CameraEntry({
       </section>
 
       {/* Voice note & goal card */}
-      <section className="bg-white rounded-3xl border border-sage-mid shadow-card p-4 space-y-3">
+      <section className="bg-white/95 rounded-3xl border border-sage-mid shadow-card p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-semibold text-forest">
@@ -943,7 +657,7 @@ export default function CameraEntry({
         type="button"
         onClick={onAnalyze}
         disabled={Boolean(loadingStage)}
-        className="w-full rounded-2xl bg-forest text-cream font-semibold text-base py-4 px-5 shadow-soft hover:bg-forest-light active:scale-[0.99] transition flex items-center justify-center gap-2.5 disabled:opacity-70"
+        className="w-full rounded-2xl bg-forest text-white font-semibold text-base py-4 px-5 shadow-soft hover:bg-forest-light active:scale-[0.99] transition flex items-center justify-center gap-2.5 disabled:opacity-70"
       >
         {loadingStage ? (
           <>
@@ -972,7 +686,6 @@ export default function CameraEntry({
           <button
             type="button"
             onClick={() => {
-              stopCamera();
               setPhotos([]);
               setVideoData(null);
               setActiveDemoScene(null);

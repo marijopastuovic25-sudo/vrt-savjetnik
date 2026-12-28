@@ -40,7 +40,7 @@ export default function ResultsView({
     if (!afterUrl) return;
     const a = document.createElement('a');
     a.href = afterUrl;
-    a.download = 'vrt-savjetnik-prijedlog.png';
+    a.download = 'zeleni-kutak-prijedlog.png';
     a.click();
   };
 

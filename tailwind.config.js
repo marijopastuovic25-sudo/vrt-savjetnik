@@ -4,16 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        cream: '#f7f6f1',
+        cream: '#eef5ee',
         forest: {
           DEFAULT: '#1c4d32',
           dark: '#143824',
           light: '#286946',
         },
         sage: {
-          DEFAULT: '#e9f0ea',
-          mid: '#d4e2d6',
-          dark: '#4e6f57',
+          DEFAULT: '#e2eee3',
+          mid: '#c8decb',
+          dark: '#456850',
         },
         terracotta: {
           DEFAULT: '#c66b3d',
@@ -21,7 +21,7 @@ export default {
           soft: '#f9ede6',
         },
         ink: '#1f2b24',
-        muted: '#59685f',
+        muted: '#536459',
       },
       fontFamily: {
         display: ['"Fraunces"', 'Georgia', 'serif'],
