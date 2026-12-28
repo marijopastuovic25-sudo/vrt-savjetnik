@@ -75,8 +75,8 @@ const YARD_BEFORE_SVG = svgToDataUrl(`
     <rect x="435" y="440" width="112" height="24" rx="5"/>
     <rect x="365" y="492" width="128" height="28" rx="6"/>
   </g>
-  <rect x="20" y="18" width="126" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
-  <text x="83" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">DEMO DVORIŠTE</text>
+  <rect x="20" y="18" width="154" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
+  <text x="97" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIMJER DVORIŠTA</text>
 </svg>
 `);
 
@@ -216,8 +216,8 @@ const INDOOR_BEFORE_SVG = svgToDataUrl(`
   <rect x="580" y="368" width="90" height="10" rx="3" fill="#8b6b4d"/>
   <rect x="595" y="378" width="8" height="48" fill="#6f5843"/>
   <rect x="647" y="378" width="8" height="48" fill="#6f5843"/>
-  <rect x="20" y="18" width="112" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
-  <text x="76" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">DEMO SOBA</text>
+  <rect x="20" y="18" width="128" height="32" rx="16" fill="rgba(31,43,36,0.72)"/>
+  <text x="84" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#f7f6f1" text-anchor="middle">PRIMJER SOBE</text>
 </svg>
 `);
 
@@ -276,7 +276,7 @@ const INDOOR_AFTER_SVG = svgToDataUrl(`
 export const DEMO_SCENES = {
   yard: {
     id: 'yard',
-    label: 'Demo dvorište',
+    label: 'Primjer dvorišta',
     spaceHint: 'yard',
     climate: 'continental',
     beforeUrl: YARD_BEFORE_SVG,
@@ -284,7 +284,7 @@ export const DEMO_SCENES = {
   },
   indoor: {
     id: 'indoor',
-    label: 'Demo soba',
+    label: 'Primjer sobe',
     spaceHint: 'indoor',
     climate: 'indoor',
     beforeUrl: INDOOR_BEFORE_SVG,

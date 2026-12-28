@@ -8,27 +8,15 @@ import {
   Droplets,
   Sun,
   Ruler,
-  Wand2,
-  Loader2,
   Share2,
   Download,
-  Video,
-  KeyRound,
   HelpCircle,
 } from 'lucide-react';
 import BeforeAfterSlider from './BeforeAfterSlider.jsx';
 
-export default function ResultsView({
-  result,
-  onBack,
-  onGenerateImage,
-  generatingImage,
-  hasApiKey,
-  onOpenSettings,
-  onShareResult,
-}) {
+export default function ResultsView({ result, onBack, onShareResult }) {
   const [tab, setTab] = useState('visual');
-  const { plan, beforeUrl, afterUrl, imageNotice, mode, sourceType, createdAt } = result;
+  const { plan, beforeUrl, afterUrl, imageNotice, sourceType, createdAt } = result;
 
   const tabs = [
     { id: 'visual', label: 'Vizualizacija', icon: Sparkles },
@@ -57,25 +45,15 @@ export default function ResultsView({
           <span>Novo snimanje</span>
         </button>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full ${
-              mode === 'live'
-                ? 'bg-forest text-cream'
-                : 'bg-sage text-forest border border-sage-mid'
-            }`}
-          >
-            {mode === 'live' ? 'AI analiza' : 'Demo prijedlog'}
-          </span>
-          <button
-            type="button"
-            onClick={onShareResult}
-            className="inline-flex items-center gap-1 rounded-full bg-white border border-sage-mid px-3 py-2 text-xs font-semibold text-ink hover:bg-sage active:scale-95 transition shadow-sm"
-            aria-label="Podijeli prijedlog"
-          >
-            <Share2 className="w-3.5 h-3.5 text-forest" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onShareResult}
+          className="inline-flex items-center gap-1.5 rounded-full bg-white border border-sage-mid px-3.5 py-2 text-xs font-semibold text-ink hover:bg-sage active:scale-95 transition shadow-sm"
+          aria-label="Podijeli prijedlog"
+        >
+          <Share2 className="w-3.5 h-3.5 text-forest" />
+          <span>Podijeli</span>
+        </button>
       </div>
 
       {/* Summary card */}
@@ -165,57 +143,16 @@ export default function ResultsView({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {mode === 'live' && (
-              <button
-                type="button"
-                onClick={onGenerateImage}
-                disabled={generatingImage}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-forest text-cream text-xs font-semibold py-3 px-4 hover:bg-forest-light active:scale-95 transition disabled:opacity-60"
-              >
-                {generatingImage ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Generiram sliku...</span>
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="w-4 h-4" />
-                    <span>{afterUrl ? 'Generiraj novu verziju' : 'Generiraj "poslije" sliku'}</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            {mode === 'demo' && !hasApiKey && (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest border border-forest/25 text-xs font-semibold py-3 px-4 hover:bg-sage-mid active:scale-95 transition"
-              >
-                <KeyRound className="w-4 h-4" />
-                <span>Dodaj svoj besplatni ključ za sliku vašeg prostora</span>
-              </button>
-            )}
-
-            {afterUrl && (
-              <button
-                type="button"
-                onClick={downloadAfterImage}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-forest text-xs font-semibold py-3 px-4 hover:bg-sage/60 active:scale-95 transition"
-              >
-                <Download className="w-4 h-4" />
-                <span>Spremi sliku</span>
-              </button>
-            )}
-          </div>
-
-          <div className="rounded-2xl bg-sage/50 border border-sage-mid/80 p-3 flex items-start gap-2.5 text-xs text-muted">
-            <Video className="w-4 h-4 text-forest shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-forest">Napomena za video rezultat:</strong> Kratki video krajnjeg izgleda namjerno nije uključen u besplatnoj verziji jer zahtijeva plaćeni AI račun. Zato iz videa izvlačimo ključne kadrove i nudimo besplatni plan po zonama i usporednu sliku prije/poslije.
-            </p>
-          </div>
+          {afterUrl && (
+            <button
+              type="button"
+              onClick={downloadAfterImage}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage border border-sage-mid text-forest text-xs font-semibold py-3 px-4 hover:bg-sage-mid/80 active:scale-[0.99] transition"
+            >
+              <Download className="w-4 h-4" />
+              <span>Spremi sliku</span>
+            </button>
+          )}
         </section>
       )}
 

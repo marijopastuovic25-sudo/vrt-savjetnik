@@ -42,7 +42,6 @@ export default function CameraEntry({
   loadingStage,
   errorMsg,
   setErrorMsg,
-  hasApiKey,
 }) {
   const recognitionRef = useRef(null);
 
@@ -252,12 +251,12 @@ export default function CameraEntry({
                   type="button"
                   onClick={() => setActiveDemoScene(null)}
                   className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center"
-                  aria-label="Makni demo sliku"
+                  aria-label="Makni primjer"
                 >
                   <X className="w-4 h-4" />
                 </button>
                 <div className="absolute bottom-3 inset-x-3 bg-ink/75 text-white rounded-xl px-3 py-2 text-xs backdrop-blur-sm">
-                  Odabrana je demo scena (
+                  Odabran je primjer (
                   {DEMO_SCENES[activeDemoScene].label.toLowerCase()}). Slobodno
                   odaberite klimu i kliknite prijedlog.
                 </div>
@@ -500,7 +499,7 @@ export default function CameraEntry({
               }`}
             >
               <SunMedium className="w-3 h-3" />
-              <span>Demo dvorište</span>
+              <span>Primjer dvorišta</span>
             </button>
             <button
               type="button"
@@ -512,7 +511,7 @@ export default function CameraEntry({
               }`}
             >
               <Home className="w-3 h-3" />
-              <span>Demo soba</span>
+              <span>Primjer sobe</span>
             </button>
           </div>
         </div>
@@ -672,14 +671,6 @@ export default function CameraEntry({
           </>
         )}
       </button>
-
-      <p className="text-[11px] text-center text-muted leading-relaxed px-2">
-        {hasApiKey
-          ? 'Koristite svoj osobni API ključ spremljen samo na ovom uređaju.'
-          : hasMedia
-            ? 'Trenutno ste u besplatnom Demo načinu (0 € troška). Dobit ćete plan biljaka, upute i usporedni prikaz Prije/Poslije na vašoj slici.'
-            : 'Dodajte svoju fotografiju/video ili odaberite Demo dvorište ili Demo sobu iznad.'}
-      </p>
 
       {hasMedia && !loadingStage && (
         <div className="flex justify-center">

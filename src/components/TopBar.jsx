@@ -1,68 +1,34 @@
 import React from 'react';
-import {
-  Share2,
-  Download,
-  KeyRound,
-  History,
-  Sparkles,
-} from 'lucide-react';
+import { Share2, Download, History } from 'lucide-react';
 
 export const GITHUB_REPO_URL = 'https://github.com/marijopastuovic25-sudo/vrt-savjetnik';
 
 export default function TopBar({
   onOpenShare,
   onOpenInstall,
-  onOpenSettings,
   onOpenHistory,
   historyCount,
-  hasApiKey,
   canInstallPrompt,
 }) {
   return (
     <header className="sticky top-0 z-30 bg-[#eef5ee]/92 backdrop-blur-md border-b border-sage-mid/80 safe-top">
       <div className="max-w-lg mx-auto px-4 pt-2 pb-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="./icon-192.png"
-              alt="Planty"
-              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-white"
-            />
-            <div className="min-w-0">
-              <h1 className="font-display text-lg font-semibold text-forest leading-tight truncate">
-                Planty
-              </h1>
-              <p className="text-[11px] text-muted leading-none mt-0.5 truncate">
-                Biljke i uređenje prostora
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="./icon-192.png"
+            alt="Planty"
+            className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border border-sage-mid bg-white"
+          />
+          <div className="min-w-0">
+            <h1 className="font-display text-lg font-semibold text-forest leading-tight truncate">
+              Planty
+            </h1>
+            <p className="text-[11px] text-muted leading-none mt-0.5 truncate">
+              Biljke i uređenje prostora
+            </p>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition active:scale-95 ${
-              hasApiKey
-                ? 'bg-forest text-cream border-forest'
-                : 'bg-sage text-forest border-sage-mid hover:bg-sage-mid/70'
-            }`}
-            aria-label="Način rada i API ključ"
-          >
-            {hasApiKey ? (
-              <>
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>Moj ključ</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Demo (besplatno)</span>
-              </>
-            )}
-          </button>
         </div>
 
-        {/* Compact top bar: share, install, history */}
         <nav
           aria-label="Brze upute i poveznice"
           className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"

@@ -4,13 +4,9 @@ import {
   Copy,
   Check,
   Share2,
-  Download,
   Github,
-  KeyRound,
-  ShieldCheck,
   Smartphone,
   ExternalLink,
-  Trash2,
 } from 'lucide-react';
 import TopBar, { GITHUB_REPO_URL } from './components/TopBar.jsx';
 import CameraEntry from './components/CameraEntry.jsx';
@@ -19,12 +15,7 @@ import HistoryDrawer from './components/HistoryDrawer.jsx';
 import { DEMO_SCENES, generateDemoPlan } from './data/demoEngine.js';
 import { createThumbnail } from './utils/media.js';
 import { createFreeAfterPreview } from './utils/visualSketch.js';
-import {
-  analyzeSpaceWithGemini,
-  visualizeSpaceWithGemini,
-} from './utils/geminiClient.js';
 
-const KEY_STORAGE = 'vrt_savjetnik_gemini_key';
 const HISTORY_STORAGE = 'vrt_savjetnik_history_v1';
 
 function loadHistory() {
@@ -47,22 +38,12 @@ export default function App() {
   const [voiceNote, setVoiceNote] = useState('');
 
   const [loadingStage, setLoadingStage] = useState('');
-  const [generatingImage, setGeneratingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState(null);
 
-  const [apiKey, setApiKey] = useState(() => {
-    try {
-      return localStorage.getItem(KEY_STORAGE) || '';
-    } catch {
-      return '';
-    }
-  });
-  const [keyDraft, setKeyDraft] = useState(apiKey);
-
   const [history, setHistory] = useState(loadHistory);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [modalType, setModalType] = useState(null); // 'share' | 'install' | 'settings'
+  const [modalType, setModalType] = useState(null); // 'share' | 'install'
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState('');
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -82,17 +63,24 @@ export default function App() {
   };
 
   const persistHistory = async (entry) => {
-    const thumb = entry.beforeUrl?.startsWith('data:image/svg')
+    const isSvgBefore = entry.beforeUrl?.startsWith('data:image/svg');
+    const isSvgAfter = entry.afterUrl?.startsWith('data:image/svg');
+    const thumb = isSvgBefore
       ? entry.beforeUrl
-      : await createThumbnail(entry.beforeUrl);
+      : await createThumbnail(entry.beforeUrl, 360);
+    const afterThumb = !entry.afterUrl
+      ? null
+      : isSvgAfter
+        ? entry.afterUrl
+        : await createThumbnail(entry.afterUrl, 480);
+
     const savedItem = {
       id: entry.id,
       createdAt: entry.createdAt,
-      mode: entry.mode,
       sourceType: entry.sourceType,
       plan: entry.plan,
-      beforeUrl: entry.beforeUrl?.startsWith('data:image/svg') ? entry.beforeUrl : thumb,
-      afterUrl: entry.afterUrl?.startsWith('data:image/svg') ? entry.afterUrl : null,
+      beforeUrl: isSvgBefore ? entry.beforeUrl : thumb,
+      afterUrl: afterThumb,
       imageNotice: entry.imageNotice || '',
       thumb,
     };
@@ -115,7 +103,9 @@ export default function App() {
     const sourceType = videoData?.frames?.length ? 'video' : 'photo';
 
     if (!uploadedImages.length && !activeDemoScene) {
-      setErrorMsg('Prvo snimite ili dodajte fotografiju/video prostora — ili kliknite "Demo dvorište" / "Demo soba" za brzu probu.');
+      setErrorMsg(
+        'Prvo snimite ili dodajte fotografiju/video prostora — ili odaberite "Primjer dvorišta" / "Primjer sobe".'
+      );
       return;
     }
 
@@ -126,133 +116,44 @@ export default function App() {
       minute: '2-digit',
     });
 
-    // If no personal API key OR user chose a demo scene -> run 100% free local demo
-    if (!apiKey.trim() || activeDemoScene) {
-      setLoadingStage('Pripremam prijedlog uređenja...');
-      await new Promise((r) => setTimeout(r, 450));
+    setLoadingStage('Pripremam prijedlog uređenja...');
+    await new Promise((r) => setTimeout(r, 350));
 
-      const demoKey = activeDemoScene || (spaceHint === 'indoor' || climate === 'indoor' ? 'indoor' : 'yard');
-      const demoScene = DEMO_SCENES[demoKey];
-      const plan = generateDemoPlan({
-        spaceHint,
-        climate,
-        voiceNote,
-        demoSceneId: activeDemoScene,
-      });
+    const demoKey =
+      activeDemoScene || (spaceHint === 'indoor' || climate === 'indoor' ? 'indoor' : 'yard');
+    const demoScene = DEMO_SCENES[demoKey];
+    const plan = generateDemoPlan({
+      spaceHint,
+      climate,
+      voiceNote,
+      demoSceneId: activeDemoScene,
+    });
 
-      const beforeUrl = uploadedImages[0]?.dataUrl || demoScene.beforeUrl;
-      let afterUrl = activeDemoScene ? demoScene.afterUrl : null;
-      if (!activeDemoScene && uploadedImages[0]?.dataUrl) {
-        setLoadingStage('Crtam skicu uređenja na vašoj slici...');
-        afterUrl = await createFreeAfterPreview(beforeUrl, plan);
-      }
-      const imageNotice = activeDemoScene
-        ? 'Ovo je ilustrirani demo prikaz prije i poslije. Povucite liniju na slici ili dodirnite brojeve zona.'
-        : afterUrl
-          ? 'Besplatni način: povucite liniju na slici za usporedbu Prije/Poslije ili dodirnite brojeve zona. Za fotorealistični AI prikaz možete u gornjoj traci unijeti vlastiti besplatni ključ.'
-          : 'U besplatnom Demo načinu prikazujemo interaktivne oznake zona izravno na vašoj fotografiji. Za fotorealistični AI prikaz možete u gornjoj traci unijeti vlastiti besplatni ključ.';
-
-      const entry = {
-        id: `${Date.now()}`,
-        createdAt,
-        mode: 'demo',
-        sourceType,
-        plan,
-        beforeUrl,
-        afterUrl,
-        imageNotice,
-        sourceImage: uploadedImages[0] || null,
-      };
-      setResult(entry);
-      await persistHistory(entry);
-      setLoadingStage('');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    const beforeUrl = uploadedImages[0]?.dataUrl || demoScene.beforeUrl;
+    let afterUrl = activeDemoScene ? demoScene.afterUrl : null;
+    if (!activeDemoScene && uploadedImages[0]?.dataUrl) {
+      setLoadingStage('Crtam skicu uređenja na vašoj slici...');
+      afterUrl = await createFreeAfterPreview(beforeUrl, plan);
     }
 
-    // Live analysis directly from the browser using ONLY the visitor's own Gemini API key
-    try {
-      setLoadingStage('Analiziram vaš prostor...');
-      const plan = await analyzeSpaceWithGemini({
-        apiKey: apiKey.trim(),
-        images: uploadedImages.map(({ mimeType, data }) => ({ mimeType, data })),
-        sourceType,
-        spaceHint,
-        climate,
-        voiceNote,
-      });
+    const imageNotice = afterUrl
+      ? 'Povucite liniju na slici za usporedbu Prije/Poslije ili dodirnite brojeve zona.'
+      : 'Dodirnite brojeve zona na slici za prikaz predloženih biljaka.';
 
-      const firstImage = uploadedImages[0];
-      let afterUrl = null;
-      let imageNotice = '';
+    const entry = {
+      id: `${Date.now()}`,
+      createdAt,
+      sourceType,
+      plan,
+      beforeUrl,
+      afterUrl,
+      imageNotice,
+    };
 
-      setLoadingStage('Pripremam vizualizaciju prostora...');
-      const visData = await visualizeSpaceWithGemini({
-        apiKey: apiKey.trim(),
-        image: { mimeType: firstImage.mimeType, data: firstImage.data },
-        prompt: plan.imageEditPrompt,
-        designSummary: plan.designSummary,
-      });
-
-      if (visData.imageDataUrl) {
-        afterUrl = visData.imageDataUrl;
-      } else {
-        imageNotice =
-          visData.reason ||
-          'Prikazujemo interaktivni plan zona izravno na vašoj slici.';
-      }
-
-      const entry = {
-        id: `${Date.now()}`,
-        createdAt,
-        mode: 'live',
-        sourceType,
-        plan,
-        beforeUrl: firstImage.dataUrl,
-        afterUrl,
-        imageNotice,
-        sourceImage: firstImage,
-      };
-      setResult(entry);
-      await persistHistory(entry);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      setErrorMsg(
-        err?.message ||
-          'Greška u vezi s AI servisom. Provjerite ključ i internetsku vezu ili privremeno maknite ključ za Demo način.'
-      );
-    } finally {
-      setLoadingStage('');
-    }
-  };
-
-  const handleGenerateImageAgain = async () => {
-    if (!result?.sourceImage || !apiKey.trim()) return;
-    setGeneratingImage(true);
-    try {
-      const visData = await visualizeSpaceWithGemini({
-        apiKey: apiKey.trim(),
-        image: {
-          mimeType: result.sourceImage.mimeType,
-          data: result.sourceImage.data,
-        },
-        prompt: result.plan.imageEditPrompt,
-        designSummary: result.plan.designSummary,
-      });
-      if (visData.imageDataUrl) {
-        setResult((prev) => ({
-          ...prev,
-          afterUrl: visData.imageDataUrl,
-          imageNotice: 'Generirana je nova vizualizacija prostora.',
-        }));
-      } else {
-        showToast(visData.reason || 'Generiranje slike trenutno nije dostupno.');
-      }
-    } catch {
-      showToast('Nije moguće generirati sliku. Provjerite vezu.');
-    } finally {
-      setGeneratingImage(false);
-    }
+    setResult(entry);
+    await persistHistory(entry);
+    setLoadingStage('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCopyUrl = async () => {
@@ -271,7 +172,7 @@ export default function App() {
       title: 'Planty',
       text:
         customText ||
-        'Pogledaj besplatnu mobilnu aplikaciju za uređenje dvorišta i unutarnjeg prostora:',
+        'Pogledaj mobilnu aplikaciju za uređenje dvorišta i unutarnjeg prostora:',
       url: window.location.href,
     };
     if (navigator.share) {
@@ -294,17 +195,6 @@ export default function App() {
     }
   };
 
-  const handleSaveKey = () => {
-    const clean = keyDraft.trim();
-    setApiKey(clean);
-    try {
-      if (clean) localStorage.setItem(KEY_STORAGE, clean);
-      else localStorage.removeItem(KEY_STORAGE);
-    } catch {}
-    setModalType(null);
-    showToast(clean ? 'Osobni ključ je spremljen samo na ovom uređaju.' : 'Uključen je besplatni Demo način.');
-  };
-
   const handleClearHistory = () => {
     setHistory([]);
     try {
@@ -319,13 +209,8 @@ export default function App() {
       <TopBar
         onOpenShare={() => setModalType('share')}
         onOpenInstall={handleTriggerInstall}
-        onOpenSettings={() => {
-          setKeyDraft(apiKey);
-          setModalType('settings');
-        }}
         onOpenHistory={() => setHistoryOpen(true)}
         historyCount={history.length}
-        hasApiKey={Boolean(apiKey.trim())}
         canInstallPrompt={Boolean(installPrompt)}
       />
 
@@ -334,13 +219,6 @@ export default function App() {
           <ResultsView
             result={result}
             onBack={() => setResult(null)}
-            onGenerateImage={handleGenerateImageAgain}
-            generatingImage={generatingImage}
-            hasApiKey={Boolean(apiKey.trim())}
-            onOpenSettings={() => {
-              setKeyDraft(apiKey);
-              setModalType('settings');
-            }}
             onShareResult={() =>
               handleNativeShare(
                 `Moj prijedlog za uređenje (${result.plan.spaceType}): ${result.plan.designSummary}`
@@ -367,7 +245,6 @@ export default function App() {
             loadingStage={loadingStage}
             errorMsg={errorMsg}
             setErrorMsg={setErrorMsg}
-            hasApiKey={Boolean(apiKey.trim())}
           />
         )}
       </main>
@@ -385,7 +262,6 @@ export default function App() {
               <h2 className="font-display text-lg font-semibold text-forest">
                 {modalType === 'share' && 'Podijeli aplikaciju'}
                 {modalType === 'install' && 'Instaliraj na mobitel'}
-                {modalType === 'settings' && 'Besplatni način i osobni ključ'}
               </h2>
               <button
                 type="button"
@@ -476,72 +352,6 @@ export default function App() {
                     <span>Pogledaj upute i kod na GitHubu</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
-                </>
-              )}
-
-              {modalType === 'settings' && (
-                <>
-                  <div className="rounded-2xl bg-sage/75 border border-forest/20 p-3 text-xs text-forest space-y-1.5 leading-relaxed">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>0 € troška i 0 utjecaja na tuđe kvote</span>
-                    </div>
-                    <p>
-                      Aplikacija nema ugrađen ključ vlasnika. Svaki korisnik može koristiti besplatni <strong>Demo način</strong> ili po želji unijeti <strong>svoj</strong> besplatni Gemini API ključ. Ključ se čuva isključivo u memoriji ovog mobitela i nikad se ne sprema na poslužitelj.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">
-                      Osobni Gemini API ključ (neobavezno)
-                    </label>
-                    <input
-                      type="password"
-                      value={keyDraft}
-                      onChange={(e) => setKeyDraft(e.target.value)}
-                      placeholder="Zalijepite svoj ključ (ostavite prazno za Demo)"
-                      className="w-full rounded-xl border border-sage-mid bg-white px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest"
-                    />
-                    <a
-                      href="https://aistudio.google.com/apikey"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-forest hover:underline"
-                    >
-                      <span>Preuzmi svoj besplatni ključ na Google AI Studiju</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleSaveKey}
-                      className="flex-1 rounded-xl bg-forest text-cream text-xs font-semibold py-3 px-4 inline-flex items-center justify-center gap-1.5"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>Spremi odabir</span>
-                    </button>
-                    {apiKey && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setKeyDraft('');
-                          setApiKey('');
-                          try {
-                            localStorage.removeItem(KEY_STORAGE);
-                          } catch {}
-                          setModalType(null);
-                          showToast('Ključ je obrisan. Aktivan je Demo način.');
-                        }}
-                        className="rounded-xl bg-terracotta-soft text-terracotta-dark text-xs font-semibold py-3 px-3 inline-flex items-center gap-1"
-                        aria-label="Obriši ključ"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Obriši</span>
-                      </button>
-                    )}
-                  </div>
                 </>
               )}
             </div>

@@ -7,6 +7,18 @@ function loadImage(src) {
   });
 }
 
+function fillRoundedRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawSoftShadow(ctx, x, y, rx, ry, alpha = 0.24) {
   ctx.save();
   ctx.fillStyle = `rgba(22, 34, 24, ${alpha})`;
@@ -85,7 +97,6 @@ function drawLowFlowerBed(ctx, x, y, s) {
 }
 
 function drawTreeAndLawn(ctx, x, y, s) {
-  // Soft lawn wash beneath tree
   ctx.save();
   ctx.globalAlpha = 0.24;
   ctx.fillStyle = '#5f9e52';
@@ -96,15 +107,11 @@ function drawTreeAndLawn(ctx, x, y, s) {
 
   drawSoftShadow(ctx, x + s * 0.06, y + s * 0.44, s * 0.62, s * 0.14, 0.24);
 
-  // Trunk
   ctx.save();
   ctx.fillStyle = '#6f4c32';
-  ctx.beginPath();
-  ctx.roundRect(x - s * 0.09, y - s * 0.12, s * 0.18, s * 0.58, s * 0.06);
-  ctx.fill();
+  fillRoundedRect(ctx, x - s * 0.09, y - s * 0.12, s * 0.18, s * 0.58, s * 0.06);
   ctx.restore();
 
-  // Canopy
   drawBlob(ctx, x, y - s * 0.36, s * 0.48, '#326f3f', 0.86);
   drawBlob(ctx, x - s * 0.32, y - s * 0.26, s * 0.34, '#44874d', 0.84);
   drawBlob(ctx, x + s * 0.32, y - s * 0.24, s * 0.32, '#285c34', 0.84);
@@ -127,7 +134,6 @@ function drawIndoorPlanter(ctx, x, y, s, zoneText) {
   const scale = isSmall ? s * 0.62 : s * 0.92;
   drawSoftShadow(ctx, x, y + scale * 0.48, scale * 0.42, scale * 0.1, 0.24);
 
-  // Terracotta pot
   ctx.save();
   ctx.fillStyle = isSmall ? '#c66b3d' : '#b86238';
   ctx.beginPath();
@@ -138,18 +144,14 @@ function drawIndoorPlanter(ctx, x, y, s, zoneText) {
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#d88255';
-  ctx.beginPath();
-  ctx.roundRect(x - scale * 0.34, y + scale * 0.04, scale * 0.68, scale * 0.1, scale * 0.04);
-  ctx.fill();
+  fillRoundedRect(ctx, x - scale * 0.34, y + scale * 0.04, scale * 0.68, scale * 0.1, scale * 0.04);
   ctx.restore();
 
   if (isSmall) {
-    // Small succulent / fern
     drawBlob(ctx, x - scale * 0.16, y - scale * 0.08, scale * 0.17, '#4f8c56', 0.9);
     drawBlob(ctx, x + scale * 0.16, y - scale * 0.08, scale * 0.16, '#3e7748', 0.9);
     drawBlob(ctx, x, y - scale * 0.2, scale * 0.18, '#65a369', 0.9);
   } else {
-    // Tall ficus / corner foliage
     ctx.save();
     ctx.fillStyle = '#6f4e37';
     ctx.fillRect(x - scale * 0.04, y - scale * 0.45, scale * 0.08, scale * 0.52);
@@ -180,7 +182,6 @@ export async function createFreeAfterPreview(beforeDataUrl, plan) {
     canvas.height = height;
     const ctx = canvas.getContext('2d');
 
-    // Slight warm daylight lift so before/after feels vivid yet natural
     ctx.save();
     if ('filter' in ctx) {
       ctx.filter = 'saturate(1.08) contrast(1.03)';
@@ -206,29 +207,6 @@ export async function createFreeAfterPreview(beforeDataUrl, plan) {
         drawLowFlowerBed(ctx, x, y, baseSize * 1.05);
       }
     });
-
-    // Subtle unobtrusive badge in bottom-left corner
-    const badgeText = 'Skica uređenja (besplatni način)';
-    const fontSize = Math.max(11, Math.round(Math.min(width, height) * 0.024));
-    ctx.save();
-    ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    const metrics = ctx.measureText(badgeText);
-    const padX = Math.round(fontSize * 0.85);
-    const padY = Math.round(fontSize * 0.5);
-    const bw = metrics.width + padX * 2;
-    const bh = fontSize + padY * 2;
-    const bx = 14;
-    const by = height - bh - 14;
-
-    ctx.fillStyle = 'rgba(28, 77, 50, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, bh / 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#f7f6f1';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, bx + padX, by + bh / 2 + 0.5);
-    ctx.restore();
 
     return canvas.toDataURL('image/jpeg', 0.84);
   } catch {

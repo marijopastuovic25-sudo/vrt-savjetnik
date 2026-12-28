@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MoveHorizontal, MapPin, X } from 'lucide-react';
 
 export default function BeforeAfterSlider({
@@ -12,16 +12,37 @@ export default function BeforeAfterSlider({
   const [showPins, setShowPins] = useState(showPinsDefault);
   const [activeZoneIdx, setActiveZoneIdx] = useState(null);
 
+  useEffect(() => {
+    setSplit(afterUrl ? 50 : 100);
+    setActiveZoneIdx(null);
+  }, [beforeUrl, afterUrl]);
+
   const updateSplit = (clientX) => {
     if (!containerRef.current || !afterUrl) return;
     const rect = containerRef.current.getBoundingClientRect();
+    if (!rect.width) return;
     const pct = ((clientX - rect.left) / rect.width) * 100;
     setSplit(Math.min(100, Math.max(0, pct)));
   };
 
+  const handlePointerDown = (e) => {
+    if (e.target.closest('button') || !afterUrl) return;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {}
+    updateSplit(e.clientX);
+  };
+
   const handlePointerMove = (e) => {
+    if (e.target.closest('button') || !afterUrl) return;
     if (e.buttons !== 1 && e.pointerType === 'mouse') return;
     updateSplit(e.clientX);
+  };
+
+  const handleTouchMove = (e) => {
+    if (!afterUrl || !e.touches?.[0]) return;
+    if (e.target.closest('button')) return;
+    updateSplit(e.touches[0].clientX);
   };
 
   const activeZone = activeZoneIdx !== null ? zones[activeZoneIdx] : null;
@@ -30,14 +51,9 @@ export default function BeforeAfterSlider({
     <div className="space-y-2.5">
       <div
         ref={containerRef}
-        onPointerDown={(e) => {
-          if (e.target.closest('button')) return;
-          updateSplit(e.clientX);
-        }}
-        onPointerMove={(e) => {
-          if (e.target.closest('button')) return;
-          handlePointerMove(e);
-        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onTouchMove={handleTouchMove}
         className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-sage border border-sage-mid select-none touch-none shadow-card"
       >
         {/* Base BEFORE image */}
