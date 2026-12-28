@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Share2,
   Download,
-  Github,
   KeyRound,
   History,
   Sparkles,
@@ -63,7 +62,7 @@ export default function TopBar({
           </button>
         </div>
 
-        {/* Requested top bar: share, install, GitHub link */}
+        {/* Compact top bar: share, install, history */}
         <nav
           aria-label="Brze upute i poveznice"
           className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
@@ -89,16 +88,6 @@ export default function TopBar({
             <Download className="w-3.5 h-3.5" />
             <span>Instaliraj</span>
           </button>
-
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white border border-sage-mid px-3 py-1.5 text-xs font-medium text-ink shadow-sm hover:bg-sage/60 active:scale-95 transition"
-          >
-            <Github className="w-3.5 h-3.5 text-forest" />
-            <span>GitHub kod</span>
-          </a>
 
           {historyCount > 0 && (
             <button
