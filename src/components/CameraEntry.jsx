@@ -46,6 +46,7 @@ export default function CameraEntry({
   const recognitionRef = useRef(null);
 
   const [loadingMedia, setLoadingMedia] = useState('');
+  const [mediaError, setMediaError] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [speechHint, setSpeechHint] = useState('');
 
@@ -61,6 +62,7 @@ export default function CameraEntry({
 
   const processVideoBlob = async (blob) => {
     setLoadingMedia('Izdvajam ključne kadrove iz videa...');
+    setMediaError('');
     setErrorMsg('');
     try {
       const extracted = await extractVideoFrames(blob, 3);
@@ -68,7 +70,7 @@ export default function CameraEntry({
       setPhotos([]);
       setVideoData(extracted);
     } catch (err) {
-      setErrorMsg(
+      setMediaError(
         err?.message ||
           'Nije moguće obraditi video. Pokušajte s kraćim videom ili slikama.'
       );
@@ -79,27 +81,44 @@ export default function CameraEntry({
 
   const handlePhotoFiles = async (e) => {
     const input = e.target;
-    const files = Array.from(input.files || []);
-    if (!files.length) return;
+    const rawFiles = Array.from(input.files || []);
+    if (!rawFiles.length) return;
 
     setErrorMsg('');
+    setMediaError('');
     const remaining = Math.max(0, 3 - photos.length);
     if (remaining === 0) {
-      setErrorMsg('Možete dodati najviše 3 fotografije.');
+      setMediaError('Možete dodati najviše 3 fotografije.');
       input.value = '';
       return;
     }
 
+    // Immediately snapshot file bytes BEFORE any state change or DOM update
+    const toProcess = rawFiles.slice(0, remaining);
+    const copiedBlobs = await Promise.all(
+      toProcess.map(async (f) => {
+        if (typeof f.arrayBuffer === 'function') {
+          try {
+            const buf = await f.arrayBuffer();
+            if (buf && buf.byteLength > 0) {
+              return new Blob([buf], { type: f.type || 'image/jpeg' });
+            }
+          } catch {}
+        }
+        return f;
+      })
+    );
+
     setLoadingMedia('Učitavam sliku...');
     try {
       const loaded = await Promise.all(
-        files.slice(0, remaining).map((f) => compressImageFile(f))
+        copiedBlobs.map((blob) => compressImageFile(blob))
       );
       setActiveDemoScene(null);
       setVideoData(null);
       setPhotos((prev) => [...prev, ...loaded].slice(0, 3));
     } catch (err) {
-      setErrorMsg(
+      setMediaError(
         err?.message || 'Nije moguće učitati odabranu fotografiju. Pokušajte ponovno.'
       );
     } finally {
@@ -112,8 +131,20 @@ export default function CameraEntry({
     const input = e.target;
     const file = input.files?.[0];
     if (!file) return;
+
+    // Immediately snapshot bytes BEFORE state updates
+    let safeBlob = file;
+    if (typeof file.arrayBuffer === 'function') {
+      try {
+        const buf = await file.arrayBuffer();
+        if (buf && buf.byteLength > 0) {
+          safeBlob = new Blob([buf], { type: file.type || 'video/mp4' });
+        }
+      } catch {}
+    }
+
     try {
-      await processVideoBlob(file);
+      await processVideoBlob(safeBlob);
     } finally {
       input.value = '';
     }
@@ -121,6 +152,7 @@ export default function CameraEntry({
 
   const handleSelectDemo = (sceneKey) => {
     setErrorMsg('');
+    setMediaError('');
     setPhotos([]);
     setVideoData(null);
     setActiveDemoScene(sceneKey);
@@ -192,9 +224,43 @@ export default function CameraEntry({
     photos.length > 0 ||
     Boolean(videoData?.frames?.length);
   const photoLimitReached = photos.length >= 3;
+  const isBusy = Boolean(loadingStage || loadingMedia);
 
   return (
     <div className="space-y-4">
+      {/* Permanently mounted file inputs — NEVER unmount mid-read on mobile */}
+      <div className="sr-only" aria-hidden="true">
+        <input
+          id="planty-camera-photo"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          disabled={photoLimitReached}
+          onChange={handlePhotoFiles}
+        />
+        <input
+          id="planty-gallery-photo"
+          type="file"
+          accept="image/*"
+          multiple
+          disabled={photoLimitReached}
+          onChange={handlePhotoFiles}
+        />
+        <input
+          id="planty-camera-video"
+          type="file"
+          accept="video/*"
+          capture="environment"
+          onChange={handleVideoFile}
+        />
+        <input
+          id="planty-gallery-video"
+          type="file"
+          accept="video/*"
+          onChange={handleVideoFile}
+        />
+      </div>
+
       {/* Camera-first hero card */}
       <section className="bg-white/95 rounded-3xl border border-sage-mid shadow-soft overflow-hidden">
         <div className="p-4 pb-3 flex items-center justify-between gap-2">
@@ -314,52 +380,51 @@ export default function CameraEntry({
                 </p>
 
                 {mediaMode === 'photo' ? (
-                  <label className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer">
+                  <label
+                    htmlFor="planty-camera-photo"
+                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer"
+                  >
                     <Camera className="w-4 h-4" />
                     <span>Slikaj prostor</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={handlePhotoFiles}
-                    />
                   </label>
                 ) : (
-                  <label className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer">
+                  <label
+                    htmlFor="planty-camera-video"
+                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream text-forest font-semibold text-sm px-6 py-2.5 shadow-md hover:bg-white active:scale-95 transition cursor-pointer"
+                  >
                     <Video className="w-4 h-4" />
                     <span>Snimi kratki video</span>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={handleVideoFile}
-                    />
                   </label>
                 )}
               </div>
             )}
           </div>
 
-          {/* Clean secondary action row — no duplicate camera buttons */}
+          {mediaError && (
+            <div
+              role="alert"
+              className="mt-2.5 rounded-2xl bg-terracotta-soft border border-terracotta/40 px-3.5 py-2.5 text-xs text-terracotta-dark flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{mediaError}</span>
+            </div>
+          )}
+
+          {/* Clean secondary action row linked to permanently mounted inputs */}
           <div className="mt-3">
             {mediaMode === 'photo' ? (
               photos.length === 0 ? (
-                <label className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer">
+                <label
+                  htmlFor="planty-gallery-photo"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer"
+                >
                   <ImagePlus className="w-4 h-4" />
                   <span>Odaberi iz galerije (do 3 slike)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={handlePhotoFiles}
-                  />
                 </label>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <label
+                    htmlFor="planty-camera-photo"
                     className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 transition ${
                       photoLimitReached
                         ? 'opacity-50 pointer-events-none'
@@ -368,16 +433,9 @@ export default function CameraEntry({
                   >
                     <Camera className="w-4 h-4" />
                     <span>Dodaj još sliku</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      disabled={photoLimitReached}
-                      className="sr-only"
-                      onChange={handlePhotoFiles}
-                    />
                   </label>
                   <label
+                    htmlFor="planty-gallery-photo"
                     className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 transition ${
                       photoLimitReached
                         ? 'opacity-50 pointer-events-none'
@@ -386,50 +444,32 @@ export default function CameraEntry({
                   >
                     <ImagePlus className="w-4 h-4 text-forest" />
                     <span>Iz galerije ({photos.length}/3)</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      disabled={photoLimitReached}
-                      className="sr-only"
-                      onChange={handlePhotoFiles}
-                    />
                   </label>
                 </div>
               )
             ) : !videoData ? (
-              <label className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer">
+              <label
+                htmlFor="planty-gallery-video"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage text-forest font-semibold text-xs py-3 px-3 hover:bg-sage-mid/80 active:scale-[0.99] transition cursor-pointer"
+              >
                 <ImagePlus className="w-4 h-4" />
                 <span>Odaberi video iz galerije</span>
-                <input
-                  type="file"
-                  accept="video/*"
-                  className="sr-only"
-                  onChange={handleVideoFile}
-                />
               </label>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 hover:bg-sage-mid/80 active:scale-95 transition cursor-pointer">
+                <label
+                  htmlFor="planty-camera-video"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 hover:bg-sage-mid/80 active:scale-95 transition cursor-pointer"
+                >
                   <Video className="w-4 h-4" />
                   <span>Snimi novi video</span>
-                  <input
-                    type="file"
-                    accept="video/*"
-                    capture="environment"
-                    className="sr-only"
-                    onChange={handleVideoFile}
-                  />
                 </label>
-                <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 hover:bg-sage/60 active:scale-95 transition cursor-pointer">
+                <label
+                  htmlFor="planty-gallery-video"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 hover:bg-sage/60 active:scale-95 transition cursor-pointer"
+                >
                   <ImagePlus className="w-4 h-4 text-forest" />
                   <span>Iz galerije</span>
-                  <input
-                    type="file"
-                    accept="video/*"
-                    className="sr-only"
-                    onChange={handleVideoFile}
-                  />
                 </label>
               </div>
             )}
@@ -655,13 +695,13 @@ export default function CameraEntry({
       <button
         type="button"
         onClick={onAnalyze}
-        disabled={Boolean(loadingStage)}
+        disabled={isBusy}
         className="w-full rounded-2xl bg-forest text-white font-semibold text-base py-4 px-5 shadow-soft hover:bg-forest-light active:scale-[0.99] transition flex items-center justify-center gap-2.5 disabled:opacity-70"
       >
-        {loadingStage ? (
+        {isBusy ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            <span>{loadingStage}</span>
+            <span>{loadingMedia || loadingStage}</span>
           </>
         ) : (
           <>
@@ -672,7 +712,7 @@ export default function CameraEntry({
         )}
       </button>
 
-      {hasMedia && !loadingStage && (
+      {hasMedia && !isBusy && (
         <div className="flex justify-center">
           <button
             type="button"
@@ -681,6 +721,7 @@ export default function CameraEntry({
               setVideoData(null);
               setActiveDemoScene(null);
               setErrorMsg('');
+              setMediaError('');
             }}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-forest transition"
           >

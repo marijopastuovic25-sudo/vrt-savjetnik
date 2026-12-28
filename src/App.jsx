@@ -17,6 +17,17 @@ import { createThumbnail } from './utils/media.js';
 import { createFreeAfterPreview } from './utils/visualSketch.js';
 
 const HISTORY_STORAGE = 'vrt_savjetnik_history_v1';
+const DRAFT_PHOTOS_STORAGE = 'planty_draft_photos_v1';
+
+function loadDraftPhotos() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_PHOTOS_STORAGE);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadHistory() {
   try {
@@ -30,7 +41,7 @@ function loadHistory() {
 
 export default function App() {
   const [mediaMode, setMediaMode] = useState('photo');
-  const [photos, setPhotos] = useState([]);
+  const [photos, setPhotos] = useState(loadDraftPhotos);
   const [videoData, setVideoData] = useState(null);
   const [activeDemoScene, setActiveDemoScene] = useState(null);
   const [spaceHint, setSpaceHint] = useState('auto');
@@ -47,6 +58,16 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState('');
   const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    try {
+      if (photos.length > 0) {
+        sessionStorage.setItem(DRAFT_PHOTOS_STORAGE, JSON.stringify(photos));
+      } else {
+        sessionStorage.removeItem(DRAFT_PHOTOS_STORAGE);
+      }
+    } catch {}
+  }, [photos]);
 
   useEffect(() => {
     const handler = (e) => {

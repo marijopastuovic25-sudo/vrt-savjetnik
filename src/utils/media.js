@@ -11,54 +11,79 @@ function readAsDataUrl(fileOrBlob) {
   });
 }
 
-function isCanvasMostlyBlack(ctx, width, height) {
-  try {
-    const sampleSize = 16;
-    const probe = document.createElement('canvas');
-    probe.width = sampleSize;
-    probe.height = sampleSize;
-    const pctx = probe.getContext('2d');
-    pctx.drawImage(ctx.canvas, 0, 0, width, height, 0, 0, sampleSize, sampleSize);
-    const data = pctx.getImageData(0, 0, sampleSize, sampleSize).data;
-    let nonBlackPixels = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] + data[i + 1] + data[i + 2] >= 12) {
-        nonBlackPixels += 1;
-      }
-    }
-    return nonBlackPixels === 0;
-  } catch {
-    return false;
-  }
+function loadImageFromSrc(src) {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Image decode failed'));
+    el.src = src;
+  });
 }
 
-export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.8) {
-  let width = 0;
-  let height = 0;
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
+function drawToJpeg(source, srcWidth, srcHeight, maxDim, quality) {
+  const scale = Math.min(1, maxDim / Math.max(srcWidth || 1, srcHeight || 1));
+  const width = Math.max(1, Math.round((srcWidth || 1) * scale));
+  const height = Math.max(1, Math.round((srcHeight || 1) * scale));
 
-  // Prefer createImageBitmap (fast, lower memory, handles EXIF orientation on mobile)
-  let decodedWithBitmap = false;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas nedostupan');
+
+  ctx.fillStyle = '#eef5ee';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
+
+  const mimeType = 'image/jpeg';
+  const dataUrl = canvas.toDataURL(mimeType, quality);
+  const base64 = dataUrl.split(',')[1] || '';
+  return { width, height, mimeType, dataUrl, base64 };
+}
+
+async function copyFileToMemoryBlob(fileOrBlob) {
+  if (fileOrBlob && typeof fileOrBlob.arrayBuffer === 'function') {
+    try {
+      const buf = await fileOrBlob.arrayBuffer();
+      if (buf && buf.byteLength > 0) {
+        return new Blob([buf], { type: fileOrBlob.type || 'image/jpeg' });
+      }
+    } catch {
+      // Fall back to original reference if arrayBuffer fails
+    }
+  }
+  return fileOrBlob;
+}
+
+async function decodeAndCompress(safeBlob, maxDim, quality) {
+  // 1. createImageBitmap with resizeWidth (prevents 48MP mobile OOM)
   if (typeof createImageBitmap === 'function') {
     let bitmap = null;
     try {
-      bitmap = await createImageBitmap(fileOrBlob);
-      const bw = bitmap.width || 0;
-      const bh = bitmap.height || 0;
-      if (bw > 0 && bh > 0) {
-        const scale = Math.min(1, maxDim / Math.max(bw, bh));
-        width = Math.max(1, Math.round(bw * scale));
-        height = Math.max(1, Math.round(bh * scale));
-        canvas.width = width;
-        canvas.height = height;
-        ctx.fillStyle = '#f7f6f1';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(bitmap, 0, 0, width, height);
-        decodedWithBitmap = true;
+      bitmap = await createImageBitmap(safeBlob, {
+        resizeWidth: maxDim,
+        resizeQuality: 'medium',
+      });
+      if (bitmap.width > 0 && bitmap.height > 0) {
+        return drawToJpeg(bitmap, bitmap.width, bitmap.height, maxDim, quality);
       }
     } catch {
-      decodedWithBitmap = false;
+      // continue to next decoder
+    } finally {
+      if (bitmap && typeof bitmap.close === 'function') {
+        bitmap.close();
+      }
+    }
+
+    // 2. Plain createImageBitmap
+    bitmap = null;
+    try {
+      bitmap = await createImageBitmap(safeBlob);
+      if (bitmap.width > 0 && bitmap.height > 0) {
+        return drawToJpeg(bitmap, bitmap.width, bitmap.height, maxDim, quality);
+      }
+    } catch {
+      // continue to next decoder
     } finally {
       if (bitmap && typeof bitmap.close === 'function') {
         bitmap.close();
@@ -66,96 +91,66 @@ export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.8
     }
   }
 
-  // Fallback to FileReader.readAsDataURL -> Image -> canvas (avoids blob URL quirks in WebViews)
-  if (!decodedWithBitmap) {
-    const srcDataUrl = await readAsDataUrl(fileOrBlob);
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Nije moguće učitati sliku. Pokušajte s drugom fotografijom.'));
-      el.src = srcDataUrl;
-    });
-
-    const iw = img.naturalWidth || img.width || 0;
-    const ih = img.naturalHeight || img.height || 0;
-    if (iw <= 0 || ih <= 0) {
-      throw new Error('Slika je prazna ili oštećena. Pokušajte ponovno.');
+  // 3. URL.createObjectURL -> Image
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    let objUrl = '';
+    try {
+      objUrl = URL.createObjectURL(safeBlob);
+      const img = await loadImageFromSrc(objUrl);
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (iw > 0 && ih > 0) {
+        return drawToJpeg(img, iw, ih, maxDim, quality);
+      }
+    } catch {
+      // continue to FileReader fallback
+    } finally {
+      if (objUrl) URL.revokeObjectURL(objUrl);
     }
-
-    const scale = Math.min(1, maxDim / Math.max(iw, ih));
-    width = Math.max(1, Math.round(iw * scale));
-    height = Math.max(1, Math.round(ih * scale));
-    canvas.width = width;
-    canvas.height = height;
-    ctx.fillStyle = '#f7f6f1';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
   }
 
-  const mimeType = 'image/jpeg';
-  const dataUrl = canvas.toDataURL(mimeType, quality);
-  const base64 = dataUrl.split(',')[1] || '';
-
-  if (width <= 0 || height <= 0 || base64.length <= 100) {
-    throw new Error('Nije moguće obraditi fotografiju. Pokušajte ponovno.');
+  // 4. FileReader.readAsDataURL -> Image
+  const srcDataUrl = await readAsDataUrl(safeBlob);
+  const img = await loadImageFromSrc(srcDataUrl);
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (iw <= 0 || ih <= 0) {
+    throw new Error('Empty image dimensions');
   }
-
-  return {
-    id: makeId(),
-    dataUrl,
-    base64,
-    mimeType,
-    width,
-    height,
-  };
+  return drawToJpeg(img, iw, ih, maxDim, quality);
 }
 
-export function captureVideoFrame(videoEl, maxDim = 1024, quality = 0.82) {
-  if (
-    !videoEl ||
-    videoEl.readyState < 2 ||
-    !videoEl.videoWidth ||
-    !videoEl.videoHeight
-  ) {
-    throw new Error('Kamera se još učitava — pričekajte trenutak ili koristite gumb "Slikaj mobitelom".');
+export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.8) {
+  const safeBlob = await copyFileToMemoryBlob(fileOrBlob);
+  const formatHint = fileOrBlob?.type || 'nepoznat format';
+
+  try {
+    let out = await decodeAndCompress(safeBlob, maxDim, quality);
+    if (out.base64.length <= 100) {
+      out = await decodeAndCompress(safeBlob, 640, 0.72);
+    }
+    if (out.width <= 0 || out.height <= 0 || out.base64.length <= 100) {
+      throw new Error('Empty output');
+    }
+
+    return {
+      id: makeId(),
+      dataUrl: out.dataUrl,
+      base64: out.base64,
+      mimeType: out.mimeType,
+      width: out.width,
+      height: out.height,
+    };
+  } catch {
+    throw new Error(
+      `Nije moguće učitati ovu fotografiju (${formatHint}). Pokušajte s drugom slikom iz galerije.`
+    );
   }
-
-  const vw = videoEl.videoWidth;
-  const vh = videoEl.videoHeight;
-  const scale = Math.min(1, maxDim / Math.max(vw, vh));
-  const width = Math.max(1, Math.round(vw * scale));
-  const height = Math.max(1, Math.round(vh * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(videoEl, 0, 0, width, height);
-
-  if (isCanvasMostlyBlack(ctx, width, height)) {
-    throw new Error('Kamera u pregledniku vratila je crnu sliku. Pritisnite gumb "Slikaj mobitelom" — taj način radi pouzdano na svakom mobitelu.');
-  }
-
-  const mimeType = 'image/jpeg';
-  const dataUrl = canvas.toDataURL(mimeType, quality);
-  const base64 = dataUrl.split(',')[1] || '';
-
-  if (base64.length <= 100) {
-    throw new Error('Nije moguće spremiti kadar kamere. Pokušajte gumb "Slikaj mobitelom".');
-  }
-
-  return {
-    id: makeId(),
-    dataUrl,
-    base64,
-    mimeType,
-    width,
-    height,
-  };
 }
 
 export async function extractVideoFrames(videoFileOrBlob, count = 3) {
-  const videoUrl = URL.createObjectURL(videoFileOrBlob);
+  const safeBlob = await copyFileToMemoryBlob(videoFileOrBlob);
+  const videoUrl = URL.createObjectURL(safeBlob);
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -170,7 +165,11 @@ export async function extractVideoFrames(videoFileOrBlob, count = 3) {
     };
     video.onerror = () => {
       clearTimeout(timer);
-      reject(new Error('Ovaj video format nije podržan na uređaju. Pokušajte s kratkim MP4 videom ili slikama.'));
+      reject(
+        new Error(
+          'Ovaj video format nije podržan na uređaju. Pokušajte s kratkim MP4 videom ili slikama.'
+        )
+      );
     };
   });
 
@@ -207,7 +206,7 @@ export async function extractVideoFrames(videoFileOrBlob, count = 3) {
       }
     });
 
-    ctx.fillStyle = '#f7f6f1';
+    ctx.fillStyle = '#eef5ee';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(video, 0, 0, width, height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
