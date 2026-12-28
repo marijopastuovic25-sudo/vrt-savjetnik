@@ -17,15 +17,16 @@ import { createThumbnail } from './utils/media.js';
 import { createFreeAfterPreview } from './utils/visualSketch.js';
 
 const HISTORY_STORAGE = 'vrt_savjetnik_history_v1';
-const DRAFT_PHOTOS_STORAGE = 'planty_draft_photos_v1';
+const DRAFT_STORAGE = 'planty_draft_v1';
 
-function loadDraftPhotos() {
+function loadDraft() {
   try {
-    const raw = sessionStorage.getItem(DRAFT_PHOTOS_STORAGE);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
+    const raw = sessionStorage.getItem(DRAFT_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    return [];
+    return {};
   }
 }
 
@@ -40,13 +41,16 @@ function loadHistory() {
 }
 
 export default function App() {
+  const [initialDraft] = useState(loadDraft);
   const [mediaMode, setMediaMode] = useState('photo');
-  const [photos, setPhotos] = useState(loadDraftPhotos);
+  const [photos, setPhotos] = useState(() =>
+    Array.isArray(initialDraft.photos) ? initialDraft.photos.slice(0, 3) : []
+  );
   const [videoData, setVideoData] = useState(null);
   const [activeDemoScene, setActiveDemoScene] = useState(null);
-  const [spaceHint, setSpaceHint] = useState('auto');
-  const [climate, setClimate] = useState('unknown');
-  const [voiceNote, setVoiceNote] = useState('');
+  const [spaceHint, setSpaceHint] = useState(() => initialDraft.spaceHint || 'auto');
+  const [climate, setClimate] = useState(() => initialDraft.climate || 'unknown');
+  const [voiceNote, setVoiceNote] = useState(() => initialDraft.voiceNote || '');
 
   const [loadingStage, setLoadingStage] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -61,13 +65,25 @@ export default function App() {
 
   useEffect(() => {
     try {
-      if (photos.length > 0) {
-        sessionStorage.setItem(DRAFT_PHOTOS_STORAGE, JSON.stringify(photos));
-      } else {
-        sessionStorage.removeItem(DRAFT_PHOTOS_STORAGE);
-      }
-    } catch {}
-  }, [photos]);
+      sessionStorage.setItem(
+        DRAFT_STORAGE,
+        JSON.stringify({
+          photos: photos.slice(0, 3),
+          spaceHint,
+          climate,
+          voiceNote,
+        })
+      );
+    } catch {
+      // Ignore quota errors on very large images; try saving text fields only
+      try {
+        sessionStorage.setItem(
+          DRAFT_STORAGE,
+          JSON.stringify({ photos: [], spaceHint, climate, voiceNote })
+        );
+      } catch {}
+    }
+  }, [photos, spaceHint, climate, voiceNote]);
 
   useEffect(() => {
     const handler = (e) => {

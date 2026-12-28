@@ -23,6 +23,15 @@ import {
 } from '../data/demoEngine.js';
 import { compressImageFile, extractVideoFrames } from '../utils/media.js';
 
+const OFFSCREEN_INPUT_STYLE = {
+  position: 'fixed',
+  left: '-9999px',
+  top: 0,
+  width: '1px',
+  height: '1px',
+  opacity: 0,
+};
+
 export default function CameraEntry({
   mediaMode,
   setMediaMode,
@@ -62,8 +71,8 @@ export default function CameraEntry({
 
   const processVideoBlob = async (blob) => {
     setLoadingMedia('Izdvajam ključne kadrove iz videa...');
-    setMediaError('');
     setErrorMsg('');
+    setMediaError('');
     try {
       const extracted = await extractVideoFrames(blob, 3);
       setActiveDemoScene(null);
@@ -72,7 +81,7 @@ export default function CameraEntry({
     } catch (err) {
       setMediaError(
         err?.message ||
-          'Nije moguće obraditi video. Pokušajte s kraćim videom ili slikama.'
+          'Nije moguće obraditi video. Pokušajte s kraćim videom ili odaberite slike iz galerije.'
       );
     } finally {
       setLoadingMedia('');
@@ -81,8 +90,8 @@ export default function CameraEntry({
 
   const handlePhotoFiles = async (e) => {
     const input = e.target;
-    const rawFiles = Array.from(input.files || []);
-    if (!rawFiles.length) return;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
 
     setErrorMsg('');
     setMediaError('');
@@ -93,33 +102,18 @@ export default function CameraEntry({
       return;
     }
 
-    // Immediately snapshot file bytes BEFORE any state change or DOM update
-    const toProcess = rawFiles.slice(0, remaining);
-    const copiedBlobs = await Promise.all(
-      toProcess.map(async (f) => {
-        if (typeof f.arrayBuffer === 'function') {
-          try {
-            const buf = await f.arrayBuffer();
-            if (buf && buf.byteLength > 0) {
-              return new Blob([buf], { type: f.type || 'image/jpeg' });
-            }
-          } catch {}
-        }
-        return f;
-      })
-    );
-
     setLoadingMedia('Učitavam sliku...');
     try {
       const loaded = await Promise.all(
-        copiedBlobs.map((blob) => compressImageFile(blob))
+        files.slice(0, remaining).map((f) => compressImageFile(f))
       );
       setActiveDemoScene(null);
       setVideoData(null);
       setPhotos((prev) => [...prev, ...loaded].slice(0, 3));
     } catch (err) {
       setMediaError(
-        err?.message || 'Nije moguće učitati odabranu fotografiju. Pokušajte ponovno.'
+        err?.message ||
+          'Nije moguće učitati odabranu fotografiju. Pokušajte pritisnuti "Odaberi iz galerije".'
       );
     } finally {
       setLoadingMedia('');
@@ -131,20 +125,8 @@ export default function CameraEntry({
     const input = e.target;
     const file = input.files?.[0];
     if (!file) return;
-
-    // Immediately snapshot bytes BEFORE state updates
-    let safeBlob = file;
-    if (typeof file.arrayBuffer === 'function') {
-      try {
-        const buf = await file.arrayBuffer();
-        if (buf && buf.byteLength > 0) {
-          safeBlob = new Blob([buf], { type: file.type || 'video/mp4' });
-        }
-      } catch {}
-    }
-
     try {
-      await processVideoBlob(safeBlob);
+      await processVideoBlob(file);
     } finally {
       input.value = '';
     }
@@ -224,42 +206,51 @@ export default function CameraEntry({
     photos.length > 0 ||
     Boolean(videoData?.frames?.length);
   const photoLimitReached = photos.length >= 3;
-  const isBusy = Boolean(loadingStage || loadingMedia);
 
   return (
     <div className="space-y-4">
-      {/* Permanently mounted file inputs — NEVER unmount mid-read on mobile */}
-      <div className="sr-only" aria-hidden="true">
-        <input
-          id="planty-camera-photo"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          disabled={photoLimitReached}
-          onChange={handlePhotoFiles}
-        />
-        <input
-          id="planty-gallery-photo"
-          type="file"
-          accept="image/*"
-          multiple
-          disabled={photoLimitReached}
-          onChange={handlePhotoFiles}
-        />
-        <input
-          id="planty-camera-video"
-          type="file"
-          accept="video/*"
-          capture="environment"
-          onChange={handleVideoFile}
-        />
-        <input
-          id="planty-gallery-video"
-          type="file"
-          accept="video/*"
-          onChange={handleVideoFile}
-        />
-      </div>
+      {/* Permanently mounted off-screen file inputs so React NEVER unmounts them mid-read */}
+      <input
+        id="planty-camera-photo"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        disabled={photoLimitReached}
+        style={OFFSCREEN_INPUT_STYLE}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={handlePhotoFiles}
+      />
+      <input
+        id="planty-gallery-photo"
+        type="file"
+        accept="image/*"
+        multiple
+        disabled={photoLimitReached}
+        style={OFFSCREEN_INPUT_STYLE}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={handlePhotoFiles}
+      />
+      <input
+        id="planty-camera-video"
+        type="file"
+        accept="video/*"
+        capture="environment"
+        style={OFFSCREEN_INPUT_STYLE}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={handleVideoFile}
+      />
+      <input
+        id="planty-gallery-video"
+        type="file"
+        accept="video/*"
+        style={OFFSCREEN_INPUT_STYLE}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={handleVideoFile}
+      />
 
       {/* Camera-first hero card */}
       <section className="bg-white/95 rounded-3xl border border-sage-mid shadow-soft overflow-hidden">
@@ -400,17 +391,23 @@ export default function CameraEntry({
             )}
           </div>
 
+          {/* Inline camera/media error right beneath the viewfinder */}
           {mediaError && (
             <div
               role="alert"
               className="mt-2.5 rounded-2xl bg-terracotta-soft border border-terracotta/40 px-3.5 py-2.5 text-xs text-terracotta-dark flex items-start gap-2"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="leading-relaxed">{mediaError}</span>
+              <div className="leading-relaxed">
+                {mediaError}
+                <div className="mt-1 text-[11px] opacity-90">
+                  Savjet: ako izravna kamera ne spremi sliku, najpouzdanije je prvo slikati običnom kamerom mobitela pa odabrati <strong>Odaberi iz galerije</strong>.
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Clean secondary action row linked to permanently mounted inputs */}
+          {/* Clean secondary action row referencing permanently mounted inputs */}
           <div className="mt-3">
             {mediaMode === 'photo' ? (
               photos.length === 0 ? (
@@ -424,7 +421,7 @@ export default function CameraEntry({
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <label
-                    htmlFor="planty-camera-photo"
+                    htmlFor={photoLimitReached ? undefined : 'planty-camera-photo'}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage text-forest font-semibold text-xs py-2.5 px-3 transition ${
                       photoLimitReached
                         ? 'opacity-50 pointer-events-none'
@@ -435,7 +432,7 @@ export default function CameraEntry({
                     <span>Dodaj još sliku</span>
                   </label>
                   <label
-                    htmlFor="planty-gallery-photo"
+                    htmlFor={photoLimitReached ? undefined : 'planty-gallery-photo'}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream border border-sage-mid text-ink font-semibold text-xs py-2.5 px-3 transition ${
                       photoLimitReached
                         ? 'opacity-50 pointer-events-none'
@@ -695,13 +692,13 @@ export default function CameraEntry({
       <button
         type="button"
         onClick={onAnalyze}
-        disabled={isBusy}
+        disabled={Boolean(loadingStage)}
         className="w-full rounded-2xl bg-forest text-white font-semibold text-base py-4 px-5 shadow-soft hover:bg-forest-light active:scale-[0.99] transition flex items-center justify-center gap-2.5 disabled:opacity-70"
       >
-        {isBusy ? (
+        {loadingStage ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            <span>{loadingMedia || loadingStage}</span>
+            <span>{loadingStage}</span>
           </>
         ) : (
           <>
@@ -712,7 +709,7 @@ export default function CameraEntry({
         )}
       </button>
 
-      {hasMedia && !isBusy && (
+      {hasMedia && !loadingStage && (
         <div className="flex justify-center">
           <button
             type="button"

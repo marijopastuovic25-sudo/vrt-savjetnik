@@ -5,31 +5,22 @@ function makeId() {
 function readAsDataUrl(fileOrBlob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
+    reader.onload = () => resolve(String(reader.result || ''));
     reader.onerror = () => reject(new Error('Nije moguće pročitati odabranu sliku.'));
     reader.readAsDataURL(fileOrBlob);
   });
 }
 
-function loadImageFromSrc(src) {
-  return new Promise((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Image decode failed'));
-    el.src = src;
-  });
-}
-
-function drawToJpeg(source, srcWidth, srcHeight, maxDim, quality) {
-  const scale = Math.min(1, maxDim / Math.max(srcWidth || 1, srcHeight || 1));
-  const width = Math.max(1, Math.round((srcWidth || 1) * scale));
-  const height = Math.max(1, Math.round((srcHeight || 1) * scale));
+function drawToJpegCanvas(source, srcW, srcH, maxDim, quality) {
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas nedostupan');
+  if (!ctx) throw new Error('Platno nije dostupno.');
 
   ctx.fillStyle = '#eef5ee';
   ctx.fillRect(0, 0, width, height);
@@ -38,52 +29,50 @@ function drawToJpeg(source, srcWidth, srcHeight, maxDim, quality) {
   const mimeType = 'image/jpeg';
   const dataUrl = canvas.toDataURL(mimeType, quality);
   const base64 = dataUrl.split(',')[1] || '';
-  return { width, height, mimeType, dataUrl, base64 };
-}
 
-async function copyFileToMemoryBlob(fileOrBlob) {
-  if (fileOrBlob && typeof fileOrBlob.arrayBuffer === 'function') {
-    try {
-      const buf = await fileOrBlob.arrayBuffer();
-      if (buf && buf.byteLength > 0) {
-        return new Blob([buf], { type: fileOrBlob.type || 'image/jpeg' });
-      }
-    } catch {
-      // Fall back to original reference if arrayBuffer fails
-    }
+  if (width <= 0 || height <= 0 || base64.length <= 100) {
+    throw new Error('Prazna obrađena slika.');
   }
-  return fileOrBlob;
+
+  return {
+    id: makeId(),
+    dataUrl,
+    base64,
+    mimeType,
+    width,
+    height,
+  };
 }
 
-async function decodeAndCompress(safeBlob, maxDim, quality) {
-  // 1. createImageBitmap with resizeWidth (prevents 48MP mobile OOM)
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Nije moguće učitati sliku.'));
+    el.src = src;
+  });
+}
+
+export async function compressImageFile(fileOrBlob, maxDim = 960, quality = 0.78) {
+  // Attempt 1: Low-memory native downscale via createImageBitmap (prevents OOM on 12–50MP mobile cameras)
   if (typeof createImageBitmap === 'function') {
     let bitmap = null;
     try {
-      bitmap = await createImageBitmap(safeBlob, {
-        resizeWidth: maxDim,
-        resizeQuality: 'medium',
-      });
-      if (bitmap.width > 0 && bitmap.height > 0) {
-        return drawToJpeg(bitmap, bitmap.width, bitmap.height, maxDim, quality);
+      try {
+        bitmap = await createImageBitmap(fileOrBlob, {
+          resizeWidth: maxDim,
+          resizeQuality: 'medium',
+        });
+      } catch {
+        bitmap = await createImageBitmap(fileOrBlob);
+      }
+      const bw = bitmap?.width || 0;
+      const bh = bitmap?.height || 0;
+      if (bw > 0 && bh > 0) {
+        return drawToJpegCanvas(bitmap, bw, bh, maxDim, quality);
       }
     } catch {
-      // continue to next decoder
-    } finally {
-      if (bitmap && typeof bitmap.close === 'function') {
-        bitmap.close();
-      }
-    }
-
-    // 2. Plain createImageBitmap
-    bitmap = null;
-    try {
-      bitmap = await createImageBitmap(safeBlob);
-      if (bitmap.width > 0 && bitmap.height > 0) {
-        return drawToJpeg(bitmap, bitmap.width, bitmap.height, maxDim, quality);
-      }
-    } catch {
-      // continue to next decoder
+      // Fall through to next attempt
     } finally {
       if (bitmap && typeof bitmap.close === 'function') {
         bitmap.close();
@@ -91,66 +80,68 @@ async function decodeAndCompress(safeBlob, maxDim, quality) {
     }
   }
 
-  // 3. URL.createObjectURL -> Image
-  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    let objUrl = '';
-    try {
-      objUrl = URL.createObjectURL(safeBlob);
-      const img = await loadImageFromSrc(objUrl);
-      const iw = img.naturalWidth || img.width || 0;
-      const ih = img.naturalHeight || img.height || 0;
-      if (iw > 0 && ih > 0) {
-        return drawToJpeg(img, iw, ih, maxDim, quality);
-      }
-    } catch {
-      // continue to FileReader fallback
-    } finally {
-      if (objUrl) URL.revokeObjectURL(objUrl);
-    }
-  }
-
-  // 4. FileReader.readAsDataURL -> Image
-  const srcDataUrl = await readAsDataUrl(safeBlob);
-  const img = await loadImageFromSrc(srcDataUrl);
-  const iw = img.naturalWidth || img.width || 0;
-  const ih = img.naturalHeight || img.height || 0;
-  if (iw <= 0 || ih <= 0) {
-    throw new Error('Empty image dimensions');
-  }
-  return drawToJpeg(img, iw, ih, maxDim, quality);
-}
-
-export async function compressImageFile(fileOrBlob, maxDim = 1024, quality = 0.8) {
-  const safeBlob = await copyFileToMemoryBlob(fileOrBlob);
-  const formatHint = fileOrBlob?.type || 'nepoznat format';
-
+  // Attempt 2: Object URL -> Image -> scaled canvas (low JS heap usage)
+  let objectUrl = '';
   try {
-    let out = await decodeAndCompress(safeBlob, maxDim, quality);
-    if (out.base64.length <= 100) {
-      out = await decodeAndCompress(safeBlob, 640, 0.72);
+    objectUrl = URL.createObjectURL(fileOrBlob);
+    const img = await loadImageElement(objectUrl);
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (iw > 0 && ih > 0) {
+      return drawToJpegCanvas(img, iw, ih, maxDim, quality);
     }
-    if (out.width <= 0 || out.height <= 0 || out.base64.length <= 100) {
-      throw new Error('Empty output');
-    }
-
-    return {
-      id: makeId(),
-      dataUrl: out.dataUrl,
-      base64: out.base64,
-      mimeType: out.mimeType,
-      width: out.width,
-      height: out.height,
-    };
   } catch {
-    throw new Error(
-      `Nije moguće učitati ovu fotografiju (${formatHint}). Pokušajte s drugom slikom iz galerije.`
-    );
+    // Fall through to next attempt
+  } finally {
+    if (objectUrl) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {}
+    }
   }
+
+  // Attempt 3: FileReader data URL -> Image -> scaled canvas
+  let rawDataUrl = '';
+  try {
+    rawDataUrl = await readAsDataUrl(fileOrBlob);
+    const img = await loadImageElement(rawDataUrl);
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (iw > 0 && ih > 0) {
+      return drawToJpegCanvas(img, iw, ih, maxDim, quality);
+    }
+  } catch {
+    // Fall through to raw fallback
+  }
+
+  // Attempt 4: Accept raw data URL directly if reasonably sized (<= 8 MB)
+  try {
+    const fileSize = Number(fileOrBlob?.size || 0);
+    if (fileSize > 0 && fileSize <= 8 * 1024 * 1024) {
+      const dataUrl = rawDataUrl || (await readAsDataUrl(fileOrBlob));
+      const base64 = dataUrl.split(',')[1] || '';
+      if (dataUrl.startsWith('data:image/') && base64.length > 100) {
+        return {
+          id: makeId(),
+          dataUrl,
+          base64,
+          mimeType: fileOrBlob.type || 'image/jpeg',
+          width: 0,
+          height: 0,
+        };
+      }
+    }
+  } catch {
+    // Handled below
+  }
+
+  throw new Error(
+    'Nije moguće obraditi fotografiju s kamere. Pokušajte ponovno ili pritisnite "Odaberi iz galerije".'
+  );
 }
 
 export async function extractVideoFrames(videoFileOrBlob, count = 3) {
-  const safeBlob = await copyFileToMemoryBlob(videoFileOrBlob);
-  const videoUrl = URL.createObjectURL(safeBlob);
+  const videoUrl = URL.createObjectURL(videoFileOrBlob);
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -165,11 +156,7 @@ export async function extractVideoFrames(videoFileOrBlob, count = 3) {
     };
     video.onerror = () => {
       clearTimeout(timer);
-      reject(
-        new Error(
-          'Ovaj video format nije podržan na uređaju. Pokušajte s kratkim MP4 videom ili slikama.'
-        )
-      );
+      reject(new Error('Ovaj video format nije podržan na uređaju. Pokušajte s kratkim MP4 videom ili slikama.'));
     };
   });
 
